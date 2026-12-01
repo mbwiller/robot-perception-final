@@ -1,0 +1,121 @@
+# TASKS.md — Finding One Face in a Crowd, Mon 30 Nov → Mon 7 Dec 2026, 5 pm
+
+Shared task list for Matt and JP. What is being built is defined in `MODEL_SPEC.md`; why, in `CONVERSATION.md`. When you finish a task, tick it here and add the number its "done when" asks for.
+
+## 0. How the work is split
+
+- **Matt (with Claude on the Mac)** owns the model and everything in Python: the world, the sensor fits, the belief, the planner, the quadrotor, the experiments, the math and the report text. Matt also writes every script that runs inside Unreal, and tests it on the Mac with 16 people.
+- **JP (with Claude on the Windows machine, RTX 5060)** owns everything that needs the GPU or hands in the editor: building the people, the walking animation, the two measurement campaigns, the closed-loop Unreal runs, and the video frames. JP runs scripts Matt wrote; JP's Claude fixes Windows problems and small issues, and reports anything larger instead of redesigning it.
+- **The interface is files in git.** Matt pushes scripts and request files; JP pushes result tables (`sim/data/*.csv`, small) and logs. Renders never go in git: frames stay on the machine that made them, and finished videos go to the shared cloud folder.
+- Nothing Matt does waits on Unreal except the sensor fits (M3) and the Unreal agreement check (M8). Nothing JP does waits on Matt except scripts, and each of those is listed with the day it lands.
+
+## 1. Gates
+
+| Gate | Who approves | When |
+| --- | --- | --- |
+| G1. `MODEL_SPEC.md`: every model and every number | Matt and JP | before any model code: tonight or Tue morning |
+| G2. Figure list for the report and the video storyboard | Matt and JP | Thu 3 Dec, evening |
+| G3. Numbers freeze: no new runs after this, only writing | Matt | Sat 5 Dec, noon |
+
+## 2. Tasks
+
+Each task: owner, what it needs first, and the check that says it is finished.
+
+### Mon 30 Nov, night
+
+- [ ] **J0. Set up the second machine.** `START_HERE_JP.md` steps 1 to 6.
+  Done when: `verify_geometry.py` prints ACCEPT; `build_people.py --list` shows 29 of 29 built (26 is enough to go on); the items under "Send Matt" are sent.
+- [ ] **G1. Read and approve `MODEL_SPEC.md`.** Matt and JP.
+  Done when: each open choice in its section 0 has a yes or a change written next to it.
+
+### Tue 1 Dec
+
+- [ ] **M1. Python world for the search area.** Needs G1. Window Queensboro Bridge to the south tip, tree crowns block the view, free space at the three flight altitudes, launch point.
+  Done when: `verify_geometry.py` still prints ACCEPT, and a new test compares Python line of sight with what Unreal renders for 500 random drone-to-person pairs and agrees on at least 95%.
+- [ ] **M2. Crowd file.** Needs G1. People walk Markov routes on the paths inside the search area; one JSON file per random seed gives each person's preset name, route and speed, read by both Python and Unreal.
+  Done when: a crowd file for 29 people loads on both sides and nobody leaves the search area in 15 minutes.
+- [ ] **M-S1. Measurement scripts for J2 and J3,** pushed by Tue noon. Needs G1.
+  Done when: each runs end to end on the Mac for 2 people and writes its table.
+- [ ] **J1. Walking animation.** Needs J0. One walk cycle that plays on the MetaHuman body, saved as a small asset under `Content/Roosevelt/Handmade/` (the one Content folder that goes in git). Matt's script then poses each person at a given time.
+  Done when: a 10 s clip of one person walking a straight line at 1.4 m/s shows no visible foot sliding, and the asset is pushed.
+- [ ] **J2. Campaign A: the face network as a sensor.** Needs J0 and M-S1. Renders every built person over the grid in `MODEL_SPEC.md` section 5 (eye pixels, yaw, camera elevation, light, fog, blur) and scores each with the face network.
+  Done when: `sim/data/face_scores.csv` is pushed with at least 26 people and every grid cell filled; runs unattended overnight if needed.
+- [ ] **Photos (Matt, optional).** Campus shot list from 30 Nov, plus four or five of the south end. Skip if it costs working time.
+
+### Wed 2 Dec
+
+- [ ] **J3. Campaign B: the person detector on the wide camera.** Needs J1 and M-S1. Wide-camera frames from the three altitudes over the grid in `MODEL_SPEC.md` section 4 (range, light, fog, partial cover by trees).
+  Done when: `sim/data/detector_hits.csv` is pushed with every grid cell filled.
+- [ ] **M3. Sensor fits.** Needs J2 and J3. Fit the two sensor laws to the tables.
+  Done when: fitted score separation is within 20% of measured in at least 90% of grid cells, same for detection probability within 0.1; the fitted numbers replace the provisional ones in `MODEL_SPEC.md`.
+- [ ] **M4. Belief and planner.** Needs M1, M2. Belief over "absent, this tracked person, somebody not yet seen"; information roadmap planner; the three baselines; stopping rule.
+  Done when: over 50 random crowds with the provisional sensor laws the planner declares the right person or "not here" in at least 95% of runs, with no wrong person declared more than 1% of the time.
+- [ ] **M5. Quadrotor.** Needs G1. Dynamics from textbook §7.2, cascaded controller, wind.
+  Done when: it follows a 500 m roadmap path at the planned speed with under 2 m cross-track error in 10 m/s wind, and hover tilt against wind matches the closed-form value within 1°.
+- [ ] **M-S2. Camera rig and look renderer,** pushed by Wed evening. Wide and zoom captures from a look-request file; per-person stencil; head pose in the result.
+  Done when: on the Mac, 20 looks at 16 walking people render, and each person's predicted pixel position is within 5 pixels of their stencil centroid in the wide frame.
+- [ ] **J4. Throughput.** Needs J1 and M-S2. Time the look renderer with all people walking.
+  Done when: seconds per wide frame and per zoom frame are in this file. This sets how many closed-loop runs fit.
+
+### Thu 3 Dec
+
+- [ ] **M6. Experiments in Python.** Needs M3, M4, M5. 300 runs per condition: crowd size 8, 16, 32, 64; wind calm, 5, 10 m/s; visibility 10 km, 1 km, 300 m; midday and dusk; planner against the three baselines; time to identify against the person's starting distance from the launch point.
+  Done when: one results file per condition is written and the summary table is in this file.
+- [ ] **M-S3. Closed-loop driver,** pushed by Thu noon. Planner asks for a look, Unreal renders it, the two networks score it, the belief updates.
+  Done when: one full run completes on the Mac with 16 people.
+- [ ] **J5. Closed-loop runs.** Needs M-S3, J4. Ten runs with the real networks in the loop: 8 with the person present, 2 absent; midday clear for 6, dusk for 2, fog for 2.
+  Done when: ten run logs are pushed, each with the declared person, the time, and every look.
+- [ ] **G2. Figure list and video storyboard approved.**
+
+### Fri 4 Dec
+
+- [ ] **M7. Math.** Needs G1; numbers from M3 and M6. The results listed in `MODEL_SPEC.md` section 10, each with a figure where simulation meets the formula.
+  Done when: every row of the dependency table has its equation, its experiment and its figure.
+- [ ] **M8. Unreal against Python.** Needs J5, M6.
+  Done when: the ten Unreal times are placed on the Python distributions; the target is all ten inside the middle 80%, and any that fall outside are explained.
+- [ ] **J6. Video run.** Needs J5. One run chosen from J5's conditions, rendered at video quality: wide camera, zoom camera, and a third-person view of the drone.
+  Done when: all frames for a 2 to 3 minute video exist and the run log is pushed.
+- [ ] **M9. Video compositor.** Needs G2. Lays out the operator screen: map with probabilities and path, wide camera with detections, zoom camera with its score, captions.
+  Done when: a 20 s test clip from J5 frames is approved by both.
+
+### Sat 5 Dec
+
+- [ ] **G3. Numbers freeze at noon.**
+- [ ] **M10. Report draft.** One report for now. 5 to 15 pages, LaTeX, technical-report style.
+  Done when: every section is written and every figure is in place.
+- [ ] **J7. Final video.** Needs J6, M9.
+  Done when: the video plays start to finish, 2 to 3 minutes, captions readable at 1080p.
+
+### Sun 6 Dec
+
+- [ ] **Check pass (Matt and JP).** Every number in the report traced to a results file; every claim in the video matches the report.
+- [ ] **Slides,** only if the team presents: plain academic style, built from the report's figures.
+- [ ] **Report question settled:** one report or two (see `CONVERSATION.md`, open point B).
+
+### Mon 7 Dec
+
+- [ ] **Submit by noon,** five hours before the 5 pm deadline.
+
+## 3. If we fall behind
+
+Cut in this order, and say so here when one is cut:
+
+1. Two-look planning (the comparison in M6).
+2. Three altitude levels become one, 30 m.
+3. Full quadrotor dynamics fall back to a point with speed and acceleration limits; the dynamics stay in the report as the model, flown on one example path.
+4. Fog, then wind.
+5. Crowd sizes other than 16 and 32.
+
+Never cut: detecting people from an empty map, the sensor fits on renders, the math section, the comparison with baselines, the video.
+
+## 4. Numbers reported back
+
+| Task | Number | Value | Date |
+| --- | --- | --- | --- |
+| J0 | people built, of 29 | | |
+| J0 | seconds for the 27 reference views | | |
+| J4 | seconds per wide frame / per zoom frame | | |
+| M3 | share of grid cells within tolerance (faces / detector) | | |
+| M4 | correct declarations over 50 crowds | | |
+| M6 | median time to identify, planner and each baseline | | |
+| M8 | Unreal runs inside the Python middle 80%, of 10 | | |

@@ -23,8 +23,12 @@ __pycache__/
 /sim/ue/renders/
 
 # Unreal: everything under Content is rebuilt by scripts, except the editor start-up script
+# and the one folder of small hand-made assets (the walking animation)
 /sim/ue/RooseveltSearchSim/Content/*
 !/sim/ue/RooseveltSearchSim/Content/Python/
+!/sim/ue/RooseveltSearchSim/Content/Roosevelt/
+/sim/ue/RooseveltSearchSim/Content/Roosevelt/*
+!/sim/ue/RooseveltSearchSim/Content/Roosevelt/Handmade/
 /sim/ue/RooseveltSearchSim/Saved/
 /sim/ue/RooseveltSearchSim/Intermediate/
 /sim/ue/RooseveltSearchSim/DerivedDataCache/
