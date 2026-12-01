@@ -1,0 +1,13 @@
+# Python packages for sim/. In use on Matt's Mac with Python 3.14.7; the versions in the comments are the ones installed there.
+numpy                    # 2.5.5
+scipy                    # 1.18.1
+shapely                  # 2.2.0
+mapbox_earcut            # 2.1.0
+opencv-python-headless   # 5.1.0.95
+pillow                   # 13.0.0
+matplotlib               # 3.11.2
+requests                 # 2.34.2
+onnxruntime              # 1.32.0   face detector and ArcFace (sensor/face_id.py)
+OpenEXR                  # 3.5.5    depth images (tests/verify_geometry.py)
+laspy                    # 2.7.0    only for geo/fetch_open_data.py (the lidar rasters are already in geo/data)
+lazrs                    # 0.8.2    only for geo/fetch_open_data.py

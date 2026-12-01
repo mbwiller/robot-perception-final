@@ -1,0 +1,32 @@
+# OS, editors, Python
+.DS_Store
+Thumbs.db
+__pycache__/
+*.pyc
+.venv/
+.vscode/
+.idea/
+.vs/
+*.sln
+
+# Course material that is not ours to redistribute (textbook, handouts, lecture slides, classmates' slides)
+/*.pdf
+/course-material/
+/proposal/example-one-slides/
+
+# The midterm project has its own repository
+/midterm-project/
+
+# Generated or downloaded on each machine (see START_HERE_JP.md)
+/sim/geo/out/
+/sim/sensor/models/
+/sim/ue/renders/
+
+# Unreal: everything under Content is rebuilt by scripts, except the editor start-up script
+/sim/ue/RooseveltSearchSim/Content/*
+!/sim/ue/RooseveltSearchSim/Content/Python/
+/sim/ue/RooseveltSearchSim/Saved/
+/sim/ue/RooseveltSearchSim/Intermediate/
+/sim/ue/RooseveltSearchSim/DerivedDataCache/
+/sim/ue/RooseveltSearchSim/Binaries/
+/sim/ue/RooseveltSearchSim/Build/

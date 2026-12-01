@@ -1,0 +1,146 @@
+"""Build MetaHuman pedestrians from the preset characters that ship with MetaHuman Creator Core Data.
+
+    import importlib, ue_people; importlib.reload(ue_people)
+    ue_people.presets()                 # names available
+    ue_people.build("Ada")              # one character per remote-exec call (about 1-2 minutes, blocking)
+
+Each preset is copied to /Game/Roosevelt/People/Source/<Name>, auto-rigged and textured through Epic's cloud
+service, then assembled to /Game/Roosevelt/People/Built/<Name>/BP_<Name>. Needs the editor signed in to Epic.
+All faces are synthetic preset characters."""
+import re
+import time
+
+import unreal
+
+PRESETS = "/MetaHumanCharacter/Optional/Presets"
+SRC = "/Game/Roosevelt/People/Source"
+BUILT = "/Game/Roosevelt/People/Built"
+eal = unreal.EditorAssetLibrary
+
+
+def _sub():
+    return unreal.get_editor_subsystem(unreal.MetaHumanCharacterEditorSubsystem)
+
+
+def safe(name):
+    return re.sub(r"[^A-Za-z0-9]", "", name)
+
+
+def presets():
+    return sorted(p.split("/")[-1].split(".")[0] for p in eal.list_assets(PRESETS, recursive=False))
+
+
+def blueprint_path(name):
+    return "%s/%s/BP_%s" % (BUILT, safe(name), safe(name))
+
+
+def is_built(name):
+    return eal.does_asset_exist(blueprint_path(name))
+
+
+def build(preset, quality="HIGH", force=False):
+    name = safe(preset)
+    if is_built(preset) and not force:
+        print("%s already built" % name)
+        return blueprint_path(preset)
+    src = "%s/%s" % (SRC, name)
+    if not eal.does_asset_exist(src):
+        if eal.duplicate_asset("%s/%s" % (PRESETS, preset), src) is None:
+            raise RuntimeError("could not copy preset %s" % preset)
+    ch = unreal.load_asset(src)
+    s = _sub()
+    if not s.try_add_object_to_edit(ch):
+        raise RuntimeError("could not open %s for editing" % src)
+    t0 = time.time()
+    try:
+        rig = unreal.MetaHumanCharacterAutoRiggingRequestParams()
+        rig.blocking, rig.report_progress = True, False
+        rig.rig_type = unreal.MetaHumanRigType.JOINTS_ONLY
+        s.request_auto_rigging(ch, rig)
+        t1 = time.time()
+        if not ch.has_high_resolution_textures:
+            tex = unreal.MetaHumanCharacterTextureRequestParams()
+            tex.blocking, tex.report_progress = True, False
+            s.request_texture_sources(ch, tex)
+        t2 = time.time()
+        if not s.can_build_meta_human(ch, True):
+            raise RuntimeError("%s cannot be built (see the log)" % name)
+        bp = unreal.MetaHumanCharacterEditorBuildParameters()
+        bp.pipeline_type = unreal.MetaHumanDefaultPipelineType.OPTIMIZED
+        bp.pipeline_quality = getattr(unreal.MetaHumanQualityLevel, quality)
+        bp.absolute_build_path = BUILT
+        bp.common_folder_path = BUILT + "/Common"
+        bp.enable_wardrobe_item_validation = False
+        s.build_meta_human(character=ch, params=bp)
+        t3 = time.time()
+    finally:
+        if s.is_object_added_for_editing(ch):
+            s.remove_object_to_edit(ch)
+    eal.save_directory("/Game/Roosevelt/People")
+    ok = is_built(preset)
+    print("%s: rig %.0f s, textures %.0f s, assembly %.0f s -> %s (%s)"
+          % (name, t1 - t0, t2 - t1, t3 - t2, blueprint_path(preset), "OK" if ok else "MISSING"))
+    return blueprint_path(preset) if ok else None
+
+
+# ----------------------------------------------------------------------------------------------------------------
+# Placement. MetaHuman meshes face UE +Y at zero rotation; model heading is measured from model +x towards +y.
+# ----------------------------------------------------------------------------------------------------------------
+_actors = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+
+
+def find(label):
+    for a in _actors.get_all_level_actors():
+        if a.get_actor_label() == label:
+            return a
+    return None
+
+
+def ue_yaw_for_heading(heading_deg):
+    """UE actor yaw that makes the character face the model-frame heading (degrees, 0 = +x, 90 = +y).
+    Model +y is UE -Y, so a model heading h is UE yaw -h for the facing direction; the mesh faces +Y at yaw 0."""
+    return -heading_deg - 90.0
+
+
+def spawn(preset, label, x_m, y_m, heading_deg=0.0, stencil=0):
+    old = find(label)
+    if old:
+        _actors.destroy_actor(old)
+    cls = eal.load_blueprint_class(blueprint_path(preset))
+    a = _actors.spawn_actor_from_class(cls, unreal.Vector(100.0 * x_m, -100.0 * y_m, 0.0),
+                                       unreal.Rotator(0.0, 0.0, ue_yaw_for_heading(heading_deg)))
+    a.set_actor_label(label)
+    a.set_folder_path("People")
+    for c in a.get_components_by_class(unreal.PrimitiveComponent):
+        if stencil:
+            c.set_render_custom_depth(True)
+            c.set_custom_depth_stencil_value(stencil)
+    return a
+
+
+def head_position_m(actor):
+    """Model-frame position of the head joint (metres)."""
+    for c in actor.get_components_by_class(unreal.SkeletalMeshComponent):
+        if c.get_name() == "Face":
+            p = c.get_socket_location("FACIAL_C_FacialRoot")
+            return (p.x / 100.0, -p.y / 100.0, p.z / 100.0)
+    o, e = actor.get_actor_bounds(False)
+    return (o.x / 100.0, -o.y / 100.0, (o.z + e.z) / 100.0 - 0.12)
+
+
+def focus(label, distance_m=1.2):
+    """Point the editor viewport at a person's face and ask for their textures. A freshly spawned MetaHuman has
+    neither its skin textures (virtual textures, fetched on demand by a view that sees them) nor its hair ready,
+    and a scene capture alone does not fetch them: captured at once, the skin is black and the head bald.
+    Call this, let the editor run for a few seconds, then capture."""
+    import ue_shots
+    import frames_contract as fc
+    actor = find(label)
+    h = head_position_m(actor)
+    rot, _, _ = ue_shots.look_rotation((h[0], h[1] - distance_m, h[2]), h)
+    unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).set_level_viewport_camera_info(
+        unreal.Vector(*fc.model_to_ue_pos(h[0], h[1] - distance_m, h[2])), rot)
+    unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).editor_set_viewport_realtime(True)
+    for c in actor.get_components_by_class(unreal.SkeletalMeshComponent):
+        c.prestream_textures(30.0, True)
+    return h

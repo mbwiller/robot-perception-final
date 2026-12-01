@@ -1,0 +1,105 @@
+# START HERE (JP)
+
+Tonight's job: rebuild the island on your machine and build the 29 people. About 1.5 to 2 hours, most of it unattended. After that, your tasks are in `TASKS.md`.
+
+Background, if you want it: `CONVERSATION.md` section 1 is the table of what we decided on 30 Nov, and `sim/README.md` describes the simulation.
+
+## How the project is shared
+
+- Git holds the code, the map and lidar data, and the docs. Nothing under Unreal's `Content/` is in git except the editor start-up script. The island, the materials and the people are rebuilt by scripts on each machine, so there is nothing binary to merge and nothing multi-gigabyte to send.
+- The people are Epic's preset MetaHuman characters, built by name. "Ada" on your machine is the same character as "Ada" on Matt's.
+- Rules: `git pull --rebase` before you start and before you push; small commits to `main`; never commit `Content/`, `renders/`, or a `.uproject` change you made for a local plugin.
+
+## 1. Clone and set up Python
+
+```
+git clone https://github.com/mbwiller/robot-perception-final.git
+cd robot-perception-final\sim
+py -3 -m venv .venv
+.venv\Scripts\python -m pip install -r requirements.txt
+```
+
+Python 3.12 or newer (Matt's Mac runs 3.14). Every command below is run from `sim\`.
+
+## 2. Engine
+
+- Your UE 5.8.3 is fine. Matt has 5.8.4, and no Unreal assets cross between the machines.
+- Epic Games Launcher → Library → the arrow next to your 5.8 engine → Options → tick **MetaHuman Creator Core Data** → Apply. Without it the preset characters do not exist, skin textures are not made, and hair and clothing are missing.
+- If the engine is not installed at `C:\Program Files\Epic Games\UE_5.8`, set the environment variable `UE_ROOT` to its folder.
+
+## 3. Generate the meshes (about 2 minutes)
+
+```
+.venv\Scripts\python geo\make_textures.py
+.venv\Scripts\python geo\build_meshes.py
+```
+
+No downloads: the map, lidar and aerial data are already in `geo\data\`. The last lines should report about 75 meshes, about 1,500 trees and an island extent of x −810..2331, y −161..109.
+
+## 4. Open the project
+
+Double-click `sim\ue\RooseveltSearchSim\RooseveltSearchSim.uproject`. The first open compiles shaders and warns that the start-up level is missing; that is expected, step 5 creates it.
+
+The project starts its own command server when the editor opens (`Content\Python\init_unreal.py`; the Output Log shows `ue_tcp_exec: listening on 127.0.0.1:…`). Check it:
+
+```
+.venv\Scripts\python ue\scripts\ue_exec.py -c "print('hello from the editor')"
+```
+
+Your Unreal MCP plugin is not needed. If you want it anyway, enable it locally and do not commit the `.uproject`.
+
+## 5. Build the island (about 5 minutes)
+
+```
+.venv\Scripts\python ue\scripts\ue_exec.py ue\scripts\ue_build_materials.py
+.venv\Scripts\python ue\scripts\ue_exec.py ue\scripts\ue_build_facades.py
+.venv\Scripts\python ue\scripts\ue_exec.py -c "import importlib, ue_island; importlib.reload(ue_island); ue_island.import_meshes()"
+.venv\Scripts\python ue\scripts\ue_exec.py -c "import importlib, ue_island; importlib.reload(ue_island); ue_island.build_level()"
+.venv\Scripts\python tests\verify_geometry.py
+.venv\Scripts\python ue\scripts\ue_exec.py -c "import importlib, ue_refviews; importlib.reload(ue_refviews); ue_refviews.render()"
+```
+
+Import and level build must stay separate calls.
+
+Done when:
+- `verify_geometry.py` ends with **ACCEPT**. On the Mac: 99.80% of roof pixels within 0.5 m.
+- Your `ue\renders\refviews\aerial_plaza.png`, `lawn_north.png`, `island_south.png` and `bridge_from_queens.png` look like the four pictures in `ue\reference\`.
+
+These scripts have only run on a Mac. If one trips on Windows (a path, a missing package), fix it in a way that still works on both, and commit the fix by itself.
+
+## 6. Build the people (about 30 to 40 minutes, unattended)
+
+The editor must be signed in to your Epic account, because rigging and skin textures come from Epic's cloud service. Starting the editor from the Epic Games Launcher normally takes care of that.
+
+```
+.venv\Scripts\python ue\scripts\build_people.py
+```
+
+It builds every preset that is not built yet, one per call, about a minute each, and tries failures once more at the end. `--list` shows the state without building. You can keep using the computer, but leave the editor open.
+
+- 29 presets exist. Matt's Mac has 16: Ada, Aera, Aoi, Asha, Bo, Bruce, Cameron, Celeste, Dominic, Etta, Grace, Isaiah, Jelena, Jorge, Kelvin, Mikel.
+- The 13 that are new: Lani, Lorenzo, Mateo, Omari, Orlando, Sook-ja, Sunita, Trey, Tuya, Victor, Vivian, Walter, Zuri.
+- On the Mac, Lani, Lorenzo and Mateo failed with "Character is not rigged" (the cloud rigging step), and one assembly took 10 minutes instead of under one. If that happens, run the command again later; built characters are skipped.
+- Disk: about 10 GB for all 29.
+
+Done when `build_people.py --list` ends with `29 of 29 built`. If some keep failing, say which; 26 is enough to carry on.
+
+## 7. Face models (not needed tonight)
+
+For runs that score faces, put the InsightFace `buffalo_l` model pack (`buffalo_l.zip` from the InsightFace project's GitHub releases, v0.7) in `sim\sensor\models\buffalo_l\`. The code opens `det_10g.onnx` and `w600k_r50.onnx`. Non-commercial research licence.
+
+## 8. Send Matt
+
+- GPU and exact engine version.
+- How long steps 3, 5 and 6 took, and how long the 27 reference views took to render.
+- The last lines of `verify_geometry.py`.
+- The last line of `build_people.py`, and the names of any people that failed.
+- Anything you had to change to make it run on Windows.
+
+## Using Claude Code
+
+Open Claude Code in the repo root with the editor open and paste:
+
+```
+Read START_HERE_JP.md and sim/README.md. Do steps 1 to 6 of START_HERE_JP.md in order. Fix Windows-specific problems in the scripts as you meet them, keeping each fix small and working on both Windows and macOS, and commit each fix by itself. Do not change what the scripts build. Stop after step 6 and give me the items under "Send Matt".
+```
