@@ -23,7 +23,7 @@ Python 3.12 or newer (Matt's Mac runs 3.14). Every command below is run from `si
 
 ## 2. Engine
 
-- Your UE 5.8.3 is fine. Matt has 5.8.4, and no Unreal assets cross between the machines.
+- Both machines are on UE 5.8.4.
 - Epic Games Launcher → Library → the arrow next to your 5.8 engine → Options → tick **MetaHuman Creator Core Data** → Apply. Without it the preset characters do not exist, skin textures are not made, and hair and clothing are missing.
 - If the engine is not installed at `C:\Program Files\Epic Games\UE_5.8`, set the environment variable `UE_ROOT` to its folder.
 
