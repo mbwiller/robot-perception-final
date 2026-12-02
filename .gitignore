@@ -21,6 +21,7 @@ __pycache__/
 /sim/geo/out/
 /sim/sensor/models/
 /sim/ue/renders/
+/sim/data/cache/
 
 # Unreal: everything under Content is rebuilt by scripts, except the editor start-up script
 # and the one folder of small hand-made assets (the walking animation)

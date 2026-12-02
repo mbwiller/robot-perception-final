@@ -144,3 +144,77 @@ def focus(label, distance_m=1.2):
     for c in actor.get_components_by_class(unreal.SkeletalMeshComponent):
         c.prestream_textures(30.0, True)
     return h
+
+
+# ----------------------------------------------------------------------------------------------------------------
+# Crowds: everybody spawned once, then moved for each frame.
+# ----------------------------------------------------------------------------------------------------------------
+STENCIL0 = 100                       # person i of a set has custom stencil 100 + i
+PARK = (2100.0, 0.0)                 # where people wait out of sight: the far north end of the island
+
+
+def label(name):
+    return "Ped_" + safe(name)
+
+
+def people():
+    """Every person actor in the level, by label."""
+    return {a.get_actor_label(): a for a in _actors.get_all_level_actors() if a.get_actor_label().startswith("Ped_")}
+
+
+def spawn_set(names, clear=True):
+    """Spawn these presets (in this order: person i gets stencil 100 + i), parked out of sight. Returns the labels.
+    Presets that are not built are left out."""
+    if clear:
+        for a in people().values():
+            _actors.destroy_actor(a)
+    out = []
+    for n in names:
+        if not is_built(n):
+            continue
+        spawn(n, label(n), PARK[0] + 2.0 * len(out), PARK[1], heading_deg=0.0, stencil=STENCIL0 + len(out))
+        out.append(label(n))
+    return out
+
+
+def place(lab, x_m, y_m, heading_deg, t=None):
+    """Move a person to a model-frame point, facing heading_deg (0 = +x, 90 = +y). t: time along their walk, for the
+    pose of the walk cycle when the walking animation exists (see pose)."""
+    a = lab if not isinstance(lab, str) else find(lab)
+    a.set_actor_location_and_rotation(unreal.Vector(100.0 * x_m, -100.0 * y_m, 0.0),
+                                      unreal.Rotator(0.0, 0.0, ue_yaw_for_heading(heading_deg)), False, True)
+    if t is not None:
+        pose(a, t)
+    return a
+
+
+def park(labels=None):
+    for i, (lab, a) in enumerate(sorted(people().items())):
+        if labels is None or lab in labels:
+            place(a, PARK[0] + 2.0 * i, PARK[1], 0.0)
+
+
+WALK_ANIM = "/Game/Roosevelt/Handmade/A_Walk"       # task J1: one walk cycle for the MetaHuman body
+WALK_STRIDE_SPEED = 1.4                             # ground speed the cycle was made for [m/s]
+
+
+def has_walk():
+    return eal.does_asset_exist(WALK_ANIM)
+
+
+def pose(actor, t, speed=WALK_STRIDE_SPEED):
+    """Put the body in the pose of the walk cycle at time t (seconds along the walk), scaled so that the feet keep
+    pace with `speed`. Does nothing, and returns False, until the walking animation exists (task J1)."""
+    if not has_walk():
+        return False
+    anim = unreal.load_asset(WALK_ANIM)
+    length = anim.get_play_length()
+    for c in actor.get_components_by_class(unreal.SkeletalMeshComponent):
+        if c.get_name() == "Body":
+            c.set_animation_mode(unreal.AnimationMode.ANIMATION_SINGLE_NODE)
+            c.set_animation(anim)
+            c.set_position((t * speed / WALK_STRIDE_SPEED) % length, False)
+            c.set_update_animation_in_editor(True)
+            c.tick_animation(0.0, False)
+            c.refresh_bone_transforms()
+    return True

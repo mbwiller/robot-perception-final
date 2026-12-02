@@ -7,7 +7,7 @@ opencv-python-headless   # 5.1.0.95
 pillow                   # 13.0.0
 matplotlib               # 3.11.2
 requests                 # 2.34.2
-onnxruntime              # 1.32.0   face detector and ArcFace (sensor/face_id.py)
-OpenEXR                  # 3.5.5    depth images (tests/verify_geometry.py)
+onnxruntime              # 1.32.0   face detector and ArcFace (sensor/face_id.py), person detector (sensor/person_det.py)
+OpenEXR                  # 3.5.5    depth, mask and linear-light frames from Unreal
 laspy                    # 2.7.0    only for geo/fetch_open_data.py (the lidar rasters are already in geo/data)
 lazrs                    # 0.8.2    only for geo/fetch_open_data.py

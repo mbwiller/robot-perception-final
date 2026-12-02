@@ -96,6 +96,27 @@ For runs that score faces, put the InsightFace `buffalo_l` model pack (`buffalo_
 - The last line of `build_people.py`, and the names of any people that failed.
 - Anything you had to change to make it run on Windows.
 
+## 9. The two measurement campaigns (tasks J2 and J3)
+
+With the editor open on `L_Roosevelt` and the face models of step 7 in place, from `sim\`:
+
+```
+git pull
+.venv\Scripts\python -m pip install -r requirements.txt
+.venv\Scripts\python tests\verify_fog.py
+.venv\Scripts\python campaigns\campaign_a_faces.py --people Ada,Bo
+.venv\Scripts\python campaigns\campaign_a_faces.py
+.venv\Scripts\python campaigns\campaign_b_detector.py
+```
+
+- `verify_fog.py` should print ACCEPT (the fog gives the visibility it is asked for on your machine too).
+- The `--people Ada,Bo` line is a two-minute trial. Look at a few frames in `sim\ue\renders\campaign_a\` before the full run: faces lit and sharp, nobody bald, fog frames washed out but not black.
+- Campaign A is 59 renders per person (62 once the walking animation of J1 exists): on the Mac about 50 s per person, rendering and scoring together. It writes `sim\data\face_scores.csv`. Done when its last lines say `every cell filled: yes` with at least 26 people.
+- Campaign B is 210 wide frames. It fetches the person detector (YOLOX-s, 36 MB) on first use, and writes `sim\data\detector_hits.csv` and `detector_frames.csv`. Done when its summary says `arc cells filled: 90 of 90`. Run it again after J1: without the walking animation people stand in the default pose in the 100 crowd frames.
+- Both can be stopped and started again; frames already rendered are kept. `--score-only` repeats the scoring without the editor.
+- The detector runs on the graphics card if `onnxruntime` can use it. If campaign B's scoring crawls (more than about 2 s per frame), `pip install onnxruntime-directml` in the venv, in place of `onnxruntime`.
+- Push the three CSV files (they are small), and send the last 30 lines each script printed.
+
 ## Using Claude Code
 
 Open Claude Code in the repo root with the editor open and paste:

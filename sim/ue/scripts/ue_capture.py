@@ -23,6 +23,9 @@ CHANNELS = {
     "mask": (SCS.SCS_FINAL_COLOR_HDR, RTF.RTF_RGBA16F, False, True, ".exr", True),
     "rgb_lin": (SCS.SCS_SCENE_COLOR_HDR, RTF.RTF_RGBA16F, True, False, ".exr", True),
     "rgb": (SCS.SCS_FINAL_COLOR_LDR, RTF.RTF_RGBA8, True, False, ".png", True),
+    # what the cameras of the search deliver: the finished frame (skin, hair, fog) as linear radiance, before any
+    # tone curve. The camera model in sensor/camera.py turns it into an 8-bit image (exposure, noise, blur).
+    "lin": (SCS.SCS_FINAL_COLOR_HDR, RTF.RTF_RGBA16F, True, False, ".exr", True),
     "beauty": (SCS.SCS_FINAL_COLOR_LDR, RTF.RTF_RGBA8, True, False, ".png", False),
 }
 
