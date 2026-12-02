@@ -1,0 +1,247 @@
+"""One search, closed loop, in Python (the fast tier of MODEL_SPEC.md section 9): a crowd walks, the quadrotor of
+model/quadrotor.py flies, the two sensors are drawn from their laws, the belief updates and the planner chooses.
+
+    python model/search.py --runs 50 --n 16                  50 random crowds of 16, our planner, midday, calm, clear
+    python model/search.py --runs 50 --n 32 --mode nearest --light dusk --wind 10 --visibility 300
+    python model/search.py --seed 3 --n 16 --trace           one run, a line per event
+
+Each run ends when the drone names a person, says "not on the island", or 30 minutes pass.
+"""
+import argparse
+import math
+import pathlib
+import sys
+import time
+
+import numpy as np
+
+SIM = pathlib.Path(__file__).resolve().parent.parent
+for _d in ("world", "exchange", "model"):
+    if str(SIM / _d) not in sys.path:
+        sys.path.insert(0, str(SIM / _d))
+import crowd as C  # noqa: E402
+import sensors as S  # noqa: E402
+import world as W  # noqa: E402
+from belief import BODY_Z, Belief, VisTable  # noqa: E402
+from params import Conditions, Params  # noqa: E402
+from paths import PathNet  # noqa: E402
+from planner import Planner  # noqa: E402
+from quadrotor import QuadParams, Quadrotor, wind_vector  # noqa: E402
+
+START_ALT = 30.0
+_ctx = None
+
+
+def context():
+    """The world, the path network and the visibility table: built once per process."""
+    global _ctx
+    if _ctx is None:
+        w = W.World.search()
+        net = PathNet(w)
+        _ctx = (w, net, VisTable(w, net))
+    return _ctx
+
+
+def run(crowd, cond=Conditions(), P=Params(), seed=0, mode="info", trace=False):
+    """One search. Returns a dict: outcome ("right", "wrong_person", "wrong_absent", "undecided"), what was declared,
+    time, looks taken and more."""
+    world, net, vis = context()
+    rng = np.random.default_rng([int(seed), 7])
+    walk = C.Walk(crowd)
+    n, target = walk.n, crowd["target"]
+    XY, HD = walk.table(np.arange(0.0, P.t_max + 20.0, P.frame_dt))
+    quad = Quadrotor((W.LAUNCH[0], W.LAUNCH[1], START_ALT), wind_xy=wind_vector(cond.wind), P=QuadParams(), rng=rng)
+    belief = Belief(net, vis, P, cond)
+    planner = Planner(world, net, P, cond, rng, mode)
+    st = {"k": 0, "looks": 0, "no_face": 0, "tracks": 0, "plans": 0, "path": 0.0}
+
+    def say(msg):
+        if trace:
+            print("%6.1f s  %s" % (st["k"] * P.frame_dt, msg))
+
+    def frame(yaw, tilt):
+        """Half a second passes: the drone flies, people walk, one wide frame is taken and used."""
+        p0 = np.array(quad.pos)
+        quad.advance(P.frame_dt)
+        st["k"] += 1
+        now = st["k"] * P.frame_dt
+        belief.predict(P.frame_dt)
+        cam = np.array(quad.pos)
+        st["path"] += float(np.linalg.norm(cam - p0))
+        xy = XY[st["k"]]
+        pts = np.column_stack([xy, np.full(n, BODY_Z)])
+        inv = np.nonzero(S.in_wide_view(cam, yaw, tilt, pts, P))[0]
+        dets = []
+        if len(inv):
+            nu = world.visible_fraction(cam[:2], cam[2], xy[inv])
+            d = pts[inv] - cam
+            g = np.hypot(d[:, 0], d[:, 1])
+            slant = np.hypot(g, d[:, 2])
+            pd = S.p_detect(nu, slant, np.arctan2(-d[:, 2], np.maximum(g, 1e-9)), cond, P)
+            for i, p, r in zip(inv, pd, slant):
+                if rng.random() < p:
+                    dets.append((xy[i] + rng.normal(0.0, P.pos_noise[0] + P.pos_noise[1] * r, 2), int(i)))
+        p_cell = belief.p_cells(cam, yaw, tilt)
+        if rng.random() < P.false_rate:
+            seen = np.nonzero(p_cell > 0.05)[0]
+            if len(seen):
+                dets.append((net.cell_xy[rng.choice(seen)] + rng.uniform(-15.0, 15.0, 2), None))
+        born = belief.wide_update(p_cell, dets, now)
+        st["tracks"] += len(born)
+        return born, now
+
+    def look(tid):
+        """Hover, turn the gimbal to the person, take one zoom frame, score it."""
+        now = st["k"] * P.frame_dt
+        for _ in range(int(round(P.t_look / P.frame_dt))):
+            tr = belief.get(tid)
+            if tr is None:
+                return
+            xy = belief.where(tr)[0]
+            yaw, tilt = S.aim(quad.pos, (xy[0], xy[1], P.face_z))
+            _, now = frame(yaw, tilt)
+        tr = belief.get(tid)
+        if tr is None:
+            return
+        cam = np.array(quad.pos)
+        xy, hd, _ = belief.where(tr)
+        r, alpha, elev, _ = S.look_geometry(cam, xy, hd, P)
+        d_model = float(S.d_prime(r, alpha, elev, tr.speed, cond, P)[0])
+        if d_model < P.d0:                                           # they turned away while the drone was coming
+            say("no look at track %d: from here the separation would be %.1f" % (tr.id, d_model))
+            return
+        z, d_true, why = None, 0.0, "not detected in the wide frames, so not aimed"
+        if now - tr.t_seen <= 2.0 * P.frame_dt and tr.truth is not None:   # a wide frame of this look saw them: aimed
+            i, why = tr.truth, "hidden"
+            if world.los(cam[:2], cam[2], XY[st["k"], i], P.face_z):
+                facing = HD[st["k"], i] + rng.normal(0.0, math.radians(P.head_yaw_sd))
+                r, alpha_t, elev, _ = S.look_geometry(cam, XY[st["k"], i], facing, P)
+                d_true, pf = S.d_prime(r, alpha_t, elev, walk.speed[i], cond, P)
+                z = S.sample_look(rng, i == target, float(d_true), float(pf), P)
+                why = "face %.0f deg off (model %.0f), %.0f m from where the track put them" % (
+                    alpha_t, alpha, float(np.hypot(*(XY[st["k"], i] - xy))))
+        w0 = tr.w
+        l = belief.look_update(tr, z, d_model)
+        st["looks"] += 1
+        st["no_face"] += z is None
+        say("look at track %d (person %s%s): d' model %.1f true %.1f, z %s, x %.3g, weight %.4f -> %.4f"
+            % (tr.id, tr.truth, " = the missing person" if tr.truth == target and target is not None else "", d_model,
+               float(d_true), "none (%s)" % why if z is None else "%.1f" % z, l, w0, tr.w))
+
+    plan, t_plan, new_person, yaw, now, dec = None, -1e9, False, 0.0, 0.0, None
+    while now < P.t_max:
+        if plan is not None and plan.look is not None and belief.get(plan.look) is None:
+            plan = None                                              # the person it was going to look at is lost
+        if plan is None or new_person or now - t_plan >= P.replan_every:
+            new = planner.plan(belief, quad.pos, now, current=plan)
+            st["plans"] += 1
+            t_plan = now
+            if new is not None:
+                if plan is None or np.linalg.norm(new.dest - plan.dest) > 5.0:
+                    quad.set_path(new.waypoints)
+                    say("plan: %d leg(s) to (%.0f, %.0f, %.0f)%s, %.3f nats/s; pi0 %.3f, unseen %.3f, %d tracks"
+                        % (len(new.waypoints), new.dest[0], new.dest[1], new.dest[2],
+                           "" if new.look is None else ", then look at track %d" % new.look, new.value, belief.pi0,
+                           float(belief.u.sum()), len(belief.tracks)))
+                plan = new
+        v = quad.vel
+        tilt = P.cruise_tilt
+        if math.hypot(v[0], v[1]) > 1.0:
+            yaw = math.atan2(v[1], v[0])
+        tr = belief.get(plan.look) if plan.look is not None else None
+        if tr is not None:                                           # on the way to a look the gimbal follows the person
+            xy = belief.where(tr)[0]
+            if math.hypot(xy[0] - quad.pos[0], xy[1] - quad.pos[1]) > 5.0:
+                yaw, tilt = S.aim(quad.pos, (xy[0], xy[1], P.face_z))
+        born, now = frame(yaw, tilt)
+        new_person = bool(born)
+        dec = belief.decision()
+        if dec:
+            break
+        if quad.done and math.hypot(*quad.vel[:2]) < 1.0:
+            if plan.look is not None and belief.get(plan.look) is not None:
+                look(plan.look)
+                now = st["k"] * P.frame_dt
+                dec = belief.decision()
+                if dec:
+                    break
+            plan = None
+    if dec is None:
+        outcome, said = "undecided", None
+    elif dec[0] == "absent":
+        outcome, said = ("right" if target is None else "wrong_absent"), "absent"
+    else:
+        said = dec[1].truth
+        outcome = "right" if target is not None and said == target else "wrong_person"
+    say("%s: declared %s, truth %s" % (outcome, said, "absent" if target is None else target))
+    return {"outcome": outcome, "declared": said, "target": target, "time": now, "looks": st["looks"],
+            "no_face": st["no_face"], "tracks": st["tracks"], "plans": st["plans"], "path_m": st["path"],
+            "pi0": belief.pi0, "n": n, "seed": int(crowd["seed"])}
+
+
+def _one(args):
+    seed, n, cond, mode = args
+    world, net, _ = context()
+    t = time.time()
+    r = run(C.make_crowd(net, seed, n), cond, Params(), seed, mode)
+    r["cpu_s"] = time.time() - t
+    return r
+
+
+def evaluate(seeds, n, cond=Conditions(), mode="info", workers=None):
+    """Run one search per seed, in parallel. Returns the list of result dicts."""
+    import multiprocessing as mp
+    context()                                                        # builds the visibility table once, before forking
+    with mp.get_context("spawn").Pool(workers) as pool:
+        return pool.map(_one, [(s, n, cond, mode) for s in seeds], chunksize=1)
+
+
+def summary(res):
+    n = len(res)
+    share = lambda k: sum(r["outcome"] == k for r in res) / n
+    done = [r["time"] for r in res if r["outcome"] == "right"]
+    pres = [r for r in res if r["target"] is not None]
+    return {"runs": n, "right": share("right"), "wrong_person": share("wrong_person"), "wrong_absent": share("wrong_absent"),
+            "undecided": share("undecided"), "median_time_right": float(np.median(done)) if done else float("nan"),
+            "median_time_present": float(np.median([r["time"] for r in pres if r["outcome"] == "right"] or [np.nan])),
+            "median_time_absent": float(np.median([r["time"] for r in res if r["target"] is None and r["outcome"] == "right"] or [np.nan])),
+            "looks": float(np.mean([r["looks"] for r in res])), "cpu_s": float(np.mean([r.get("cpu_s", 0.0) for r in res]))}
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--runs", type=int, default=1)
+    ap.add_argument("--seed", type=int, default=1, help="first crowd seed")
+    ap.add_argument("--n", type=int, default=16, help="people in the crowd")
+    ap.add_argument("--mode", default="info", choices=("info", "nopredict", "nearest", "route"))
+    ap.add_argument("--light", default="midday", choices=("midday", "dusk"))
+    ap.add_argument("--wind", type=float, default=0.0)
+    ap.add_argument("--visibility", type=float, default=10000.0)
+    ap.add_argument("--trace", action="store_true")
+    ap.add_argument("--workers", type=int, default=None)
+    a = ap.parse_args()
+    cond = Conditions(a.light, a.visibility, a.wind)
+    if a.runs == 1:
+        world, net, _ = context()
+        t = time.time()
+        r = run(C.make_crowd(net, a.seed, a.n), cond, Params(), a.seed, a.mode, trace=a.trace)
+        print(r, "\n%.1f s of computing" % (time.time() - t))
+        return 0
+    res = evaluate(range(a.seed, a.seed + a.runs), a.n, cond, a.mode, a.workers)
+    for r in res:
+        if r["outcome"] != "right":
+            print("  seed %d: %s (declared %s, truth %s) at %.0f s after %d looks" % (r["seed"], r["outcome"], r["declared"],
+                  "absent" if r["target"] is None else r["target"], r["time"], r["looks"]))
+    s = summary(res)
+    print("%d runs, %d people, %s, %s, wind %g m/s, visibility %g m" % (s["runs"], a.n, a.mode, a.light, a.wind, a.visibility))
+    print("  right %.1f %%   wrong person %.1f %%   wrong 'not here' %.1f %%   undecided at 30 min %.1f %%"
+          % (100 * s["right"], 100 * s["wrong_person"], 100 * s["wrong_absent"], 100 * s["undecided"]))
+    print("  median time when right: %.0f s (present %.0f s, absent %.0f s); looks per run %.1f; computing %.1f s per run"
+          % (s["median_time_right"], s["median_time_present"], s["median_time_absent"], s["looks"], s["cpu_s"]))
+    ok = s["right"] >= 0.95 and s["wrong_person"] <= 0.01
+    print("ACCEPT" if ok else "FAIL (needs right >= 95 % and wrong person <= 1 %)")
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

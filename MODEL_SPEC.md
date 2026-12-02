@@ -413,3 +413,22 @@ The graduate requirement: starting from the models above, show analytically why 
 - DJI Matrice 300 RTK support and specification pages: maximum speed, tilt, climb rate, flight time.
 - DJI Zenmuse H20 series specification pages: both cameras' sensors, focal lengths, fields of view, gimbal range and vibration.
 - The gimbal slew rate is from the H20N page, a sister model; DJI does not list one for the H20.
+
+---
+
+## 12. Changes made while building (2 Dec), for approval
+
+Each of these is in the code now. Say no to any and it comes out.
+
+1. **Wind direction.** Section 2 says the wind is from the south-west, across the island. South-west is along the island, not across it. The code blows the wind across (toward model −y). Which is wanted?
+2. **Fog brightness.** The engine was adding sky light to the fog, so the fog came out 0.9 times as bright as the ground instead of $K_s$ = 6.7 times. Fixed in `ue_env.set_visibility`; `tests/verify_fog.py` measures visibility within 9% of what is asked and $K_s$ between 5.8 and 6.6.
+3. **Camera model.** Unreal renders linear light; exposure, motion blur, resolution and sensor noise are applied in Python (`sensor/camera.py`), so one render serves every wind level and resolution.
+4. **Campaign A** has four more renders per person (facing the sun, and facing away from it): 59 per person, 62 with the walking pose.
+5. **Detector.** YOLOX-s on 320 px tiles of the wide frame, each enlarged 2 times. From the Mac's own campaign B (`sim/data/mac_2dec/`; 2 people, 260 rows, score at least 0.6): $h_{50}$ 8.6 px, $a_h$ 3.6, $a_C$ 1.2, $a_L$ 1.6, and 0.01 false detections per frame. The code uses $h_{50}$ = 10 px, $a_h$ = 3.5, $a_C$ = 1.2, $a_L$ = 1.5, 0.01 per frame until task M3 fits the full table. The first guesses (25 px, 0.02 per frame) were far too cautious: detection range is about 200 m, not 95 m.
+6. **Tracks (4.3, 7).** A tracked person is filtered on the path network itself (place, direction, speed: one Markov chain per person), not with a planar Kalman filter. A track lives only while the person is being watched; 6 s after the last detection its probability goes back into the "not yet seen" maps $u$ and $\lambda$, and a later detection there gets weight by item 3 of section 7. Longer-lived tracks latched onto other people and caused wrong "not on the island" verdicts. Two tracked people who pass within 3 m share their weights.
+7. **A look needs a wide-frame detection to aim by.** The planner multiplies a look's value by the probability of that detection, and the drone skips a look if the person has turned away by the time it arrives. On the way to a look the gimbal follows the person.
+8. **Frames moments apart are not independent.** One pass over a cell leaves at least 5% of the probability that someone unseen is there, however many frames it took; passes more than about 10 s apart count separately. Without this the belief became sure too fast and the missing person, once missed, was written off.
+9. **Keep-out (5.5).** The 30 m applies to where the drone hovers and looks from, not to flying past overhead.
+10. **Run limit** 30 minutes (was 15); crowd files last 31 minutes. Saying "not on the island" takes 14 to 25 minutes with 16 people.
+11. **Line of sight.** Tree trunks added to the Python world; crowns block as ellipsoids at 0.90 of the drawn size. Agreement with Unreal 95.1% over 2,000 pairs.
+12. **For every script that renders:** after moving people or changing the lighting, the picture must be taken in a later editor call. Parts of a MetaHuman and the sky light only follow at the editor's next tick.

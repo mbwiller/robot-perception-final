@@ -30,12 +30,15 @@ Each task: owner, what it needs first, and the check that says it is finished.
 
 ### Tue 1 Dec
 
-- [ ] **M1. Python world for the search area.** Needs G1. Window Queensboro Bridge to the south tip, tree crowns block the view, free space at the three flight altitudes, launch point.
+- [x] **M1. Python world for the search area.** Needs G1. Window Queensboro Bridge to the south tip, tree crowns block the view, free space at the three flight altitudes, launch point.
   Done when: `verify_geometry.py` still prints ACCEPT, and a new test compares Python line of sight with what Unreal renders for 500 random drone-to-person pairs and agrees on at least 95%.
-- [ ] **M2. Crowd file.** Needs G1. People walk Markov routes on the paths inside the search area; one JSON file per random seed gives each person's preset name, route and speed, read by both Python and Unreal.
+  **Done 2 Dec.** `verify_geometry.py` prints ACCEPT. `tests/verify_los.py`: Python and Unreal agree on 95.1% ± 0.9 of 2,000 drone-to-face pairs (four sets of 500: 94.8, 95.4, 95.2, 95.0; one set of 500 pins the share down only to ±2 points, so the test uses four). Tree trunks had to be added to the Python world to get there; crown size 0.90 of the drawn radius, chosen on 2,000 other pairs.
+- [x] **M2. Crowd file.** Needs G1. People walk Markov routes on the paths inside the search area; one JSON file per random seed gives each person's preset name, route and speed, read by both Python and Unreal.
   Done when: a crowd file for 29 people loads on both sides and nobody leaves the search area in 15 minutes.
-- [ ] **M-S1. Measurement scripts for J2 and J3,** pushed by Tue noon. Needs G1.
+  **Done 2 Dec.** `tests/test_crowd.py` prints ACCEPT: nobody leaves the search area in 30 min (the run limit is now 30 min, see M4) in 100 crowds each of 8, 16, 29, 32 and 64 people. A 29-person file read inside the editor (`exchange/crowd_io.py`) gives the same positions as the Python reader to 1e-13 m. Make one with `python world/crowd.py --seed 1 --n 29 --presets ue`.
+- [x] **M-S1. Measurement scripts for J2 and J3,** pushed by Tue noon. Needs G1.
   Done when: each runs end to end on the Mac for 2 people and writes its table.
+  **Done 2 Dec.** `campaigns/campaign_a_faces.py` and `campaigns/campaign_b_detector.py` run end to end on the Mac (A: 59 renders and 20 s per person, plus 27 s per person to score; B: 210 frames, 5 min in all for 2 people). A has also been run with the 16 Mac people (5,440 rows, every cell filled) and B with 2; those tables are kept in `sim/data/mac_2dec/` so JP's full runs do not collide with them. Late: Tue noon was the target. How to run them: `START_HERE_JP.md` section 9.
 - [ ] **J1. Walking animation.** Needs J0. One walk cycle that plays on the MetaHuman body, saved as a small asset under `Content/Roosevelt/Handmade/` (the one Content folder that goes in git). Matt's script then poses each person at a given time.
   Done when: a 10 s clip of one person walking a straight line at 1.4 m/s shows no visible foot sliding, and the asset is pushed.
 - [ ] **J2. Campaign A: the face network as a sensor.** Needs J0 and M-S1. Renders every built person over the grid in `MODEL_SPEC.md` section 5 (eye pixels, yaw, camera elevation, light, fog, blur) and scores each with the face network.
@@ -50,8 +53,10 @@ Each task: owner, what it needs first, and the check that says it is finished.
   Done when: fitted score separation is within 20% of measured in at least 90% of grid cells, same for detection probability within 0.1; the fitted numbers replace the provisional ones in `MODEL_SPEC.md`.
 - [ ] **M4. Belief and planner.** Needs M1, M2. Belief over "absent, this tracked person, somebody not yet seen"; information roadmap planner; the three baselines; stopping rule.
   Done when: over 50 random crowds with the provisional sensor laws the planner declares the right person or "not here" in at least 95% of runs, with no wrong person declared more than 1% of the time.
-- [ ] **M5. Quadrotor.** Needs G1. Dynamics from textbook §7.2, cascaded controller, wind.
+  **Working 2 Dec, one part open.** `python model/search.py --runs 50 --n 16` prints ACCEPT: 98% right on crowds 1–50 and 100% on crowds 101–150, no wrong person in either set, one wrong "not here" in 100. Median time 4 to 6 min when the person is there, 17 to 18 min to say "not on the island". Against the baselines on 20 crowds: ours 100% right, median 325 s; without motion prediction 100%, 386 s; nearest person first 85%, 436 s; fixed route 80%, 651 s. Open: with 32 people every "not here" run is still undecided at 30 min (no wrong answers; runs with the person there are all right, median 8 min). The run limit is now 30 min, not 15. Sensor numbers are provisional: the detection law is from the Mac's 2-person campaign B, see `MODEL_SPEC.md` section 12.
+- [x] **M5. Quadrotor.** Needs G1. Dynamics from textbook §7.2, cascaded controller, wind.
   Done when: it follows a 500 m roadmap path at the planned speed with under 2 m cross-track error in 10 m/s wind, and hover tilt against wind matches the closed-form value within 1°.
+  **Done 2 Dec.** `tests/test_quadrotor.py` prints ALL PASS: 500 m path, cross-track error at most 0.13 / 0.12 / 0.42 m in 0 / 5 / 10 m/s wind, flown in 48.4 / 54.6 / 80.0 s against 48.3 / 54.5 / 80.0 s planned; hover tilt 1.56° and 6.21° at 5 and 10 m/s, equal to the closed form.
 - [ ] **M-S2. Camera rig and look renderer,** pushed by Wed evening. Wide and zoom captures from a look-request file; per-person stencil; head pose in the result.
   Done when: on the Mac, 20 looks at 16 walking people render, and each person's predicted pixel position is within 5 pixels of their stencil centroid in the wide frame.
 - [ ] **J4. Throughput.** Needs J1 and M-S2. Time the look renderer with all people walking.
