@@ -4,6 +4,14 @@ Everything is in a local metric frame: origin at the Cornell Tech campus, x alon
 island's long axis (towards the north tip), y across it (towards Manhattan), z up.
 Provides the island outline, building footprints with roof heights, a 1 m building
 height raster for line-of-sight tests, and the walkway graph that pedestrians follow.
+
+For the search (MODEL_SPEC.md section 2) it also holds the tree crowns as view-blocking volumes, the free
+space of the three flight altitudes, and the search area itself:
+
+    w = World.search()                      # the window from the Queensboro Bridge to the south tip
+    w.los(cam_xy, cam_z, tgt_xy, tgt_z)     # buildings and tree crowns block the view
+    w.visible_fraction(cam_xy, cam_z, xy)   # share of a standing person that is in view
+    w.free_at(xy, z), w.segment_free(a, b)  # flight clearance for points and straight legs
 """
 from __future__ import annotations
 
@@ -36,6 +44,21 @@ HEIGHT_FALLBACK = {
 }
 DEFAULT_HEIGHT = 12.0
 WALK_TAGS = {"footway", "pedestrian", "path", "cycleway"}
+
+# ---- the search (MODEL_SPEC.md section 2) ---------------------------------------------------------------------
+SEARCH_X_MAX = 150.0                               # search area: the island south of this line
+FLIGHT_X = (-870.0, 140.0)                         # where the drone may fly: the search area and 60 m of river round it,
+FLIGHT_Y = (-200.0, 140.0)                         # stopping 10 m short of the bridge
+SEARCH_WINDOW = ((-870.0, 170.0), (-200.0, 140.0))  # raster window that holds both
+ALTITUDES = (20.0, 30.0, 40.0)                     # flight levels above ground [m]
+LAUNCH = (-150.0, -40.0)                           # open lawn south of the campus
+CLEARANCE = 3.0                                    # above any roof or tree top, and sideways from them [m]
+PERSON_HEIGHTS = (0.25, 0.90, 1.55)                # shin, hip and face of a 1.7 m person: the points line of sight tests
+# A crown is drawn in Unreal as a lumpy core at 0.72-0.86 of the crown radius wrapped in leaf cards out to the full
+# radius (geo/meshkit.add_tree). For line of sight it is a solid ellipsoid at this share of the radius; the value is
+# set by tests/verify_los.py against rendered depth.
+CROWN_SOLID = 0.90
+TRUNK_REACH = 1.5             # a cell knows the nearest tree axis within this distance [m]
 
 
 def _enu(lat, lon):
@@ -85,7 +108,12 @@ def _height(tags):
 
 
 class World:
-    def __init__(self, xlim=(-340.0, 340.0), ylim=(-190.0, 190.0), res=1.0, use_scene=True):
+    @classmethod
+    def search(cls, res=1.0):
+        """The world for the search: Queensboro Bridge to the south tip, with the river round it."""
+        return cls(xlim=SEARCH_WINDOW[0], ylim=SEARCH_WINDOW[1], res=res)
+
+    def __init__(self, xlim=(-340.0, 340.0), ylim=(-190.0, 190.0), res=1.0, use_scene=True, crown_solid=CROWN_SOLID):
         els = json.loads(DATA.read_text())["elements"]
         ways = {e["id"]: e for e in els if e["type"] == "way" and "geometry" in e}
         self.xlim, self.ylim, self.res = xlim, ylim, res
@@ -193,7 +221,101 @@ class World:
         ImageDraw.Draw(land).polygon([((x - xlim[0]) / res, (y - ylim[0]) / res) for x, y in self.island], fill=1)
         self.land = np.asarray(land, dtype=bool)
 
+        self._build_trees(json.loads(SCENE.read_text())["trees"] if use_scene and SCENE.exists() else [], crown_solid)
+        self._build_free_space()
         self._build_graph()
+
+    # ------------------------------------------------------------------------------------------
+    def _build_trees(self, trees, crown_solid):
+        """Tree crowns as view-blocking volumes: for each cell, the lowest and highest point of any crown over it.
+
+        The shape is the one geo/meshkit.add_tree draws: an ellipsoid of half-axes (r, r, hc) centred at
+        trunk_h + hc, with trunk_h = clip(0.3 h, 1.6, 5) and hc = (h - trunk_h) / 2. `tree_top` keeps the full height
+        (for flight clearance); the view-blocking ellipsoid is `crown_solid` of that size.
+
+        Trunks are cones on the tree's axis, as drawn: radius 0.02 h + 0.05 m at the ground, 0.4 of that where the
+        trunk ends, 45 % of the way up the crown. They are far thinner than a cell, so `trunk_id` only says which
+        tree's axis is within TRUNK_REACH of a cell and `los` does the geometry."""
+        xl, yl, res = self.xlim, self.ylim, self.res
+        self.trees = np.array([t for t in trees if xl[0] - 15 < t[0] < xl[1] + 15 and yl[0] - 15 < t[1] < yl[1] + 15],
+                              dtype=float).reshape(-1, 4)
+        self.crown_bot = np.full((self.ny, self.nx), np.inf, np.float32)
+        self.crown_top = np.full((self.ny, self.nx), -np.inf, np.float32)
+        self.tree_top = np.zeros((self.ny, self.nx), np.float32)
+        for x, y, h, r in self.trees:
+            trunk_h = float(np.clip(0.30 * h, 1.6, 5.0))
+            hc = 0.5 * (h - trunk_h)
+            zc = trunk_h + hc
+            i0, i1 = int(np.floor((x - r - xl[0]) / res)), int(np.ceil((x + r - xl[0]) / res))
+            j0, j1 = int(np.floor((y - r - yl[0]) / res)), int(np.ceil((y + r - yl[0]) / res))
+            i0, i1, j0, j1 = max(i0, 0), min(i1, self.nx), max(j0, 0), min(j1, self.ny)
+            if i0 >= i1 or j0 >= j1:
+                continue
+            cx = xl[0] + (np.arange(i0, i1) + 0.5) * res - x
+            cy = yl[0] + (np.arange(j0, j1) + 0.5) * res - y
+            d2 = (cx[None, :] ** 2 + cy[:, None] ** 2) / (r * r)
+            full = d2 < 1.0
+            np.maximum(self.tree_top[j0:j1, i0:i1], np.where(full, zc + hc * np.sqrt(np.clip(1.0 - d2, 0.0, 1.0)), 0.0),
+                       out=self.tree_top[j0:j1, i0:i1])
+            d2s = d2 / (crown_solid * crown_solid)
+            solid = d2s < 1.0
+            half = crown_solid * hc * np.sqrt(np.clip(1.0 - d2s, 0.0, 1.0))
+            self.crown_bot[j0:j1, i0:i1] = np.where(solid, np.minimum(self.crown_bot[j0:j1, i0:i1], zc - half),
+                                                    self.crown_bot[j0:j1, i0:i1])
+            self.crown_top[j0:j1, i0:i1] = np.where(solid, np.maximum(self.crown_top[j0:j1, i0:i1], zc + half),
+                                                    self.crown_top[j0:j1, i0:i1])
+        self.trunk_id = np.full((self.ny, self.nx), -1, np.int32)
+        self.trunks = np.zeros((0, 4))                           # axis x, y, height of the trunk's top, radius at ground
+        if len(self.trees):
+            from scipy.spatial import cKDTree
+            h = self.trees[:, 2]
+            trunk_h = np.clip(0.30 * h, 1.6, 5.0)
+            self.trunks = np.column_stack([self.trees[:, :2], trunk_h + 0.45 * (h - trunk_h), 0.020 * h + 0.05])
+            X = xl[0] + (np.arange(self.nx) + 0.5) * res
+            Y = yl[0] + (np.arange(self.ny) + 0.5) * res
+            gx, gy = np.meshgrid(X, Y)
+            dist, k = cKDTree(self.trees[:, :2]).query(np.column_stack([gx.ravel(), gy.ravel()]),
+                                                       distance_upper_bound=TRUNK_REACH)
+            self.trunk_id = np.where(np.isfinite(dist), k, -1).astype(np.int32).reshape(self.ny, self.nx)
+
+    def _build_free_space(self):
+        """`ceiling`: the lowest altitude at which the drone may be over each cell: CLEARANCE above the highest roof
+        or tree top within CLEARANCE sideways. Infinite outside the flight window and under the bridge."""
+        from scipy import ndimage as ndi
+        k = int(np.ceil(CLEARANCE / self.res))
+        yy, xx = np.mgrid[-k:k + 1, -k:k + 1]
+        disc = (xx * xx + yy * yy) * self.res ** 2 <= CLEARANCE ** 2 + 1e-9
+        top = np.maximum(self.hmap, self.tree_top)
+        self.ceiling = ndi.maximum_filter(top, footprint=disc, mode="nearest") + CLEARANCE
+        self.ceiling[ndi.binary_dilation(self.under_bridge, structure=disc)] = np.inf
+        X = self.xlim[0] + (np.arange(self.nx) + 0.5) * self.res
+        Y = self.ylim[0] + (np.arange(self.ny) + 0.5) * self.res
+        self.ceiling[:, (X < FLIGHT_X[0]) | (X > FLIGHT_X[1])] = np.inf
+        self.ceiling[(Y < FLIGHT_Y[0]) | (Y > FLIGHT_Y[1]), :] = np.inf
+        self.search_area = self.land & (X[None, :] <= SEARCH_X_MAX)      # where people can be
+
+    def _cell(self, x, y):
+        ix = np.clip(np.floor((np.asarray(x, float) - self.xlim[0]) / self.res).astype(int), 0, self.nx - 1)
+        iy = np.clip(np.floor((np.asarray(y, float) - self.ylim[0]) / self.res).astype(int), 0, self.ny - 1)
+        return iy, ix
+
+    def in_window(self, x, y):
+        x, y = np.asarray(x, float), np.asarray(y, float)
+        return (x >= self.xlim[0]) & (x < self.xlim[1]) & (y >= self.ylim[0]) & (y < self.ylim[1])
+
+    def free_at(self, xy, z):
+        """True where a drone at (x, y) and altitude z has its clearance. Arrays broadcast."""
+        xy = np.asarray(xy, float)
+        iy, ix = self._cell(xy[..., 0], xy[..., 1])
+        return self.in_window(xy[..., 0], xy[..., 1]) & (self.ceiling[iy, ix] <= np.asarray(z, float))
+
+    def segment_free(self, a, b, step=2.0):
+        """True where the straight leg from a to b (..., 3) keeps its clearance all the way."""
+        a, b = np.broadcast_arrays(np.asarray(a, float), np.asarray(b, float))
+        n = int(max(2, np.ceil(float(np.max(np.linalg.norm(b - a, axis=-1), initial=0.0)) / step) + 1))
+        s = np.linspace(0.0, 1.0, n)
+        p = a[..., None, :] + s[:, None] * (b - a)[..., None, :]
+        return self.free_at(p[..., :2], p[..., 2]).all(axis=-1)
 
     # ------------------------------------------------------------------------------------------
     def height_at(self, x, y):
@@ -201,22 +323,50 @@ class World:
         iy = np.clip(((np.asarray(y) - self.ylim[0]) / self.res).astype(int), 0, self.ny - 1)
         return self.hmap[iy, ix]
 
-    def los(self, cam_xy, cam_z, tgt_xy, tgt_z, n=56):
-        """Line of sight from camera(s) to target(s) over the building height raster.
+    def los(self, cam_xy, cam_z, tgt_xy, tgt_z, n=None, trees=True, step=1.0):
+        """Line of sight from camera(s) to target(s): buildings (the roof-height raster), tree crowns and trunks
+        block it.
 
-        cam_xy, tgt_xy broadcast to (..., 2). Visible iff no sample of the open segment
-        lies below a roof. The last 2 m before the target are skipped so a person
-        standing beside a wall is not self-occluded by raster quantisation.
-        """
+        cam_xy, tgt_xy broadcast to (..., 2). Visible iff no sample of the open segment lies below a roof or
+        inside a crown, and the line misses every trunk it passes. The last 2 m before the target are skipped so a
+        person standing beside a wall is not hidden by raster quantisation. Samples are `step` metres apart (or
+        `n` of them when n is given)."""
         cam_xy, tgt_xy = np.broadcast_arrays(np.asarray(cam_xy, float), np.asarray(tgt_xy, float))
         cam_z, tgt_z = np.asarray(cam_z, float), np.asarray(tgt_z, float)
         d = np.hypot(*(np.moveaxis(tgt_xy - cam_xy, -1, 0)))
+        if n is None:
+            n = int(np.clip(np.ceil(float(np.max(d, initial=1.0)) / step), 8, 600))
         s_max = np.clip(1.0 - 2.0 / np.maximum(d, 1e-6), 0.0, 1.0)
-        s = np.linspace(0.02, 1.0, n) * s_max[..., None]
+        s = np.linspace(1.0 / n, 1.0, n) * s_max[..., None]
         px = cam_xy[..., None, 0] + s * (tgt_xy[..., None, 0] - cam_xy[..., None, 0])
         py = cam_xy[..., None, 1] + s * (tgt_xy[..., None, 1] - cam_xy[..., None, 1])
         pz = cam_z[..., None] + s * (tgt_z[..., None] - cam_z[..., None])
-        return (self.height_at(px, py) < pz).all(axis=-1)
+        iy, ix = self._cell(px, py)
+        clear = self.hmap[iy, ix] < pz
+        if trees:
+            clear &= ~((self.crown_bot[iy, ix] < pz) & (pz < self.crown_top[iy, ix]))
+            k = self.trunk_id[iy, ix]
+            near = np.nonzero(k >= 0)                            # samples with a tree's axis close by
+            if len(near[0]):
+                at = lambda a: np.broadcast_to(a, k.shape)[near]
+                tr = self.trunks[k[near]]
+                cx, cy = at(cam_xy[..., None, 0]), at(cam_xy[..., None, 1])
+                dx, dy = at(tgt_xy[..., None, 0]) - cx, at(tgt_xy[..., None, 1]) - cy
+                dz = at(tgt_z[..., None]) - at(cam_z[..., None])
+                L2 = np.maximum(dx * dx + dy * dy, 1e-9)
+                ax, ay = tr[:, 0] - cx, tr[:, 1] - cy
+                sc = (ax * dx + ay * dy) / L2                     # where the line passes nearest the axis
+                gap = np.abs(ax * dy - ay * dx) / np.sqrt(L2)
+                zc = at(cam_z[..., None]) + sc * dz
+                hit = ((sc > 0.0) & (sc < at(s_max[..., None])) & (zc > 0.0) & (zc < tr[:, 2])
+                       & (gap < tr[:, 3] * (1.0 - 0.6 * np.clip(zc / tr[:, 2], 0.0, 1.0))))
+                clear[near] &= ~hit
+        return clear.all(axis=-1)
+
+    def visible_fraction(self, cam_xy, cam_z, tgt_xy, heights=PERSON_HEIGHTS):
+        """Share of a standing person at tgt_xy that the camera can see: the mean of line of sight to points up the
+        body (nu in MODEL_SPEC.md section 4.2)."""
+        return np.mean([self.los(cam_xy, cam_z, tgt_xy, h) for h in heights], axis=0)
 
     # ------------------------------------------------------------------------------------------
     def _build_graph(self):
