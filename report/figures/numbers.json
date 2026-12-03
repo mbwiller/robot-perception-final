@@ -1,0 +1,25 @@
+{
+ "resolution": {
+  "points_worth_a_look": 20,
+  "law_within_20pct": 20,
+  "n50": 5.8,
+  "m": 2.5,
+  "d_max": 12.0
+ },
+ "pose": {
+  "points_worth_a_look": 26,
+  "law_within_20pct": 24,
+  "sigma_alpha": 78.0,
+  "eps0": 6.0,
+  "sigma_eps": 44.0,
+  "alpha_max": 110.0
+ },
+ "fog_light": {
+  "points_worth_a_look": 18,
+  "law_within_20pct": 17,
+  "a_f": 0.17,
+  "g_dusk": 0.7,
+  "K_s": 6.7
+ },
+ "tables": "/Users/matt/Desktop/Robot_Perception/robot-perception-final-project/sim/data/mac_2dec"
+}
