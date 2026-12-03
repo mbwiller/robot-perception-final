@@ -23,8 +23,9 @@ Each task: owner, what it needs first, and the check that says it is finished.
 
 ### Mon 30 Nov, night
 
-- [ ] **J0. Set up the second machine.** `START_HERE_JP.md` steps 1 to 6.
+- [x] **J0. Set up the second machine.** `START_HERE_JP.md` steps 1 to 6.
   Done when: `verify_geometry.py` prints ACCEPT; `build_people.py --list` shows 29 of 29 built (26 is enough to go on); the items under "Send Matt" are sent.
+  **Done 1 Dec.** RTX 5060 Laptop (8 GB), 16 GB RAM, UE 5.8.4. `verify_geometry.py` prints ACCEPT: roof pixels within 0.5 m 99.80 % (as on the Mac), ground 99.99 %, registration shift (0, 0) m. `build_people.py --list` shows 29 of 29 built; Lani, Lorenzo and Mateo built here too. No script needed a change for Windows. The editor ran out of video memory twice when several people were built in one session with the island loaded, so the people were built one per freshly opened editor, started on the empty map `/Engine/Maps/Entry`; 85 to 167 s each.
 - [ ] **G1. Read and approve `MODEL_SPEC.md`.** Matt and JP.
   Done when: each open choice in its section 0 has a yes or a change written next to it.
 
@@ -146,8 +147,8 @@ Never cut: detecting people from an empty map, the sensor fits on renders, the m
 
 | Task | Number | Value | Date |
 | --- | --- | --- | --- |
-| J0 | people built, of 29 | | |
-| J0 | seconds for the 27 reference views | | |
+| J0 | people built, of 29 | 29 | 1 Dec |
+| J0 | seconds for the 27 reference views | 6 | 1 Dec |
 | J4 | seconds per wide frame / per zoom frame | | |
 | M3 | share of grid cells within tolerance (faces / detector) | | |
 | M4 | correct declarations over 50 crowds | | |
