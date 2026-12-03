@@ -115,7 +115,21 @@ def spawn(preset, label, x_m, y_m, heading_deg=0.0, stencil=0):
         if stencil:
             c.set_render_custom_depth(True)
             c.set_custom_depth_stencil_value(stencil)
+    full_detail(a)
     return a
+
+
+def full_detail(actor, lod=0):
+    """Hold a person at one level of detail (0: the finest; -1: back to automatic). Left automatic, a MetaHuman takes
+    its level from how large it is in the editor's viewport, not in the camera that takes the picture: a person far
+    from wherever the viewport happens to look is drawn with a coarse head and hair cards, even in a zoom frame that
+    their face fills. Takes effect at the editor's next tick."""
+    n = 0
+    for c in actor.get_components_by_class(unreal.ActorComponent):
+        if c.get_class().get_name() == "LODSyncComponent":
+            c.set_editor_property("forced_lod", lod)
+            n += 1
+    return n
 
 
 def head_position_m(actor):

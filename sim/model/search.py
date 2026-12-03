@@ -42,9 +42,56 @@ def context():
     return _ctx
 
 
-def run(crowd, cond=Conditions(), P=Params(), seed=0, mode="info", trace=False):
+class ModelSensors:
+    """The two sensors drawn from their laws (the Python tier). The Unreal tier, campaigns/closed_loop.py, has the
+    same two methods and answers them with rendered frames and the two networks."""
+
+    def __init__(self, world, net, walk, XY, HD, target, cond, P, rng):
+        self.world, self.net, self.walk, self.XY, self.HD = world, net, walk, XY, HD
+        self.target, self.cond, self.P, self.rng = target, cond, P, rng
+
+    def wide(self, cam, yaw, tilt, k, p_cell, vel):
+        """One wide frame at frame number k: [(ground position of a detection, who it really is or None)]."""
+        P, rng, xy = self.P, self.rng, self.XY[k]
+        pts = np.column_stack([xy, np.full(len(xy), BODY_Z)])
+        inv = np.nonzero(S.in_wide_view(cam, yaw, tilt, pts, P))[0]
+        dets = []
+        if len(inv):
+            nu = self.world.visible_fraction(cam[:2], cam[2], xy[inv])
+            d = pts[inv] - cam
+            g = np.hypot(d[:, 0], d[:, 1])
+            slant = np.hypot(g, d[:, 2])
+            pd = S.p_detect(nu, slant, np.arctan2(-d[:, 2], np.maximum(g, 1e-9)), self.cond, P)
+            for i, p, r in zip(inv, pd, slant):
+                if rng.random() < p:
+                    dets.append((xy[i] + rng.normal(0.0, P.pos_noise[0] + P.pos_noise[1] * r, 2), int(i)))
+        if rng.random() < P.false_rate:
+            seen = np.nonzero(p_cell > 0.05)[0]
+            if len(seen):
+                dets.append((self.net.cell_xy[rng.choice(seen)] + rng.uniform(-15.0, 15.0, 2), None))
+        return dets
+
+    def zoom(self, cam, tr, xy, alpha, k, now):
+        """One zoom frame aimed at track tr, which the belief puts at xy with the face alpha degrees off the camera.
+        Returns (score z or None for "no face", the true separation, a few words for the trace)."""
+        P, rng = self.P, self.rng
+        z, d_true, why = None, 0.0, "not detected in the wide frames, so not aimed"
+        if now - tr.t_seen <= 2.0 * P.frame_dt and tr.truth is not None:   # a wide frame of this look saw them: aimed
+            i, why = tr.truth, "hidden"
+            if self.world.los(cam[:2], cam[2], self.XY[k, i], P.face_z):
+                facing = self.HD[k, i] + rng.normal(0.0, math.radians(P.head_yaw_sd))
+                r, alpha_t, elev, _ = S.look_geometry(cam, self.XY[k, i], facing, P)
+                d_true, pf = S.d_prime(r, alpha_t, elev, self.walk.speed[i], self.cond, P)
+                z = S.sample_look(rng, i == self.target, float(d_true), float(pf), P)
+                why = "face %.0f deg off (model %.0f), %.0f m from where the track put them" % (
+                    alpha_t, alpha, float(np.hypot(*(self.XY[k, i] - xy))))
+        return z, float(d_true), why
+
+
+def run(crowd, cond=Conditions(), P=Params(), seed=0, mode="info", trace=False, sensors=None, log=None):
     """One search. Returns a dict: outcome ("right", "wrong_person", "wrong_absent", "undecided"), what was declared,
-    time, looks taken and more."""
+    time, looks taken and more. sensors: who answers the two cameras (default: ModelSensors). log: called as
+    log(kind, dict) at every frame, plan, look and at the end, for the run logs of the Unreal tier."""
     world, net, vis = context()
     rng = np.random.default_rng([int(seed), 7])
     walk = C.Walk(crowd)
@@ -53,11 +100,13 @@ def run(crowd, cond=Conditions(), P=Params(), seed=0, mode="info", trace=False):
     quad = Quadrotor((W.LAUNCH[0], W.LAUNCH[1], START_ALT), wind_xy=wind_vector(cond.wind), P=QuadParams(), rng=rng)
     belief = Belief(net, vis, P, cond)
     planner = Planner(world, net, P, cond, rng, mode)
+    if sensors is None:
+        sensors = ModelSensors(world, net, walk, XY, HD, target, cond, P, rng)
     st = {"k": 0, "looks": 0, "no_face": 0, "tracks": 0, "plans": 0, "path": 0.0}
 
     def say(msg):
         if trace:
-            print("%6.1f s  %s" % (st["k"] * P.frame_dt, msg))
+            print("%6.1f s  %s" % (st["k"] * P.frame_dt, msg), flush=True)
 
     def frame(yaw, tilt):
         """Half a second passes: the drone flies, people walk, one wide frame is taken and used."""
@@ -68,26 +117,18 @@ def run(crowd, cond=Conditions(), P=Params(), seed=0, mode="info", trace=False):
         belief.predict(P.frame_dt)
         cam = np.array(quad.pos)
         st["path"] += float(np.linalg.norm(cam - p0))
-        xy = XY[st["k"]]
-        pts = np.column_stack([xy, np.full(n, BODY_Z)])
-        inv = np.nonzero(S.in_wide_view(cam, yaw, tilt, pts, P))[0]
-        dets = []
-        if len(inv):
-            nu = world.visible_fraction(cam[:2], cam[2], xy[inv])
-            d = pts[inv] - cam
-            g = np.hypot(d[:, 0], d[:, 1])
-            slant = np.hypot(g, d[:, 2])
-            pd = S.p_detect(nu, slant, np.arctan2(-d[:, 2], np.maximum(g, 1e-9)), cond, P)
-            for i, p, r in zip(inv, pd, slant):
-                if rng.random() < p:
-                    dets.append((xy[i] + rng.normal(0.0, P.pos_noise[0] + P.pos_noise[1] * r, 2), int(i)))
         p_cell = belief.p_cells(cam, yaw, tilt)
-        if rng.random() < P.false_rate:
-            seen = np.nonzero(p_cell > 0.05)[0]
-            if len(seen):
-                dets.append((net.cell_xy[rng.choice(seen)] + rng.uniform(-15.0, 15.0, 2), None))
+        dets = sensors.wide(cam, yaw, tilt, st["k"], p_cell, np.array(quad.vel))
         born = belief.wide_update(p_cell, dets, now)
         st["tracks"] += len(born)
+        if log:
+            tracks = []
+            for t in belief.tracks:
+                txy = belief.where(t)[0]
+                tracks.append([t.id, round(float(txy[0]), 1), round(float(txy[1]), 1), float("%.3g" % t.w), t.truth])
+            log("frame", {"t": now, "pos": [round(float(v), 2) for v in cam], "yaw": round(float(yaw), 4),
+                          "tilt": round(float(tilt), 2), "dets": [[round(float(d[0][0]), 1), round(float(d[0][1]), 1), d[1]] for d in dets],
+                          "tracks": tracks, "pi0": float("%.4g" % belief.pi0), "unseen": float("%.4g" % belief.u.sum())})
         return born, now
 
     def look(tid):
@@ -110,20 +151,18 @@ def run(crowd, cond=Conditions(), P=Params(), seed=0, mode="info", trace=False):
         if d_model < P.d0:                                           # they turned away while the drone was coming
             say("no look at track %d: from here the separation would be %.1f" % (tr.id, d_model))
             return
-        z, d_true, why = None, 0.0, "not detected in the wide frames, so not aimed"
-        if now - tr.t_seen <= 2.0 * P.frame_dt and tr.truth is not None:   # a wide frame of this look saw them: aimed
-            i, why = tr.truth, "hidden"
-            if world.los(cam[:2], cam[2], XY[st["k"], i], P.face_z):
-                facing = HD[st["k"], i] + rng.normal(0.0, math.radians(P.head_yaw_sd))
-                r, alpha_t, elev, _ = S.look_geometry(cam, XY[st["k"], i], facing, P)
-                d_true, pf = S.d_prime(r, alpha_t, elev, walk.speed[i], cond, P)
-                z = S.sample_look(rng, i == target, float(d_true), float(pf), P)
-                why = "face %.0f deg off (model %.0f), %.0f m from where the track put them" % (
-                    alpha_t, alpha, float(np.hypot(*(XY[st["k"], i] - xy))))
+        if now - tr.t_seen <= 2.0 * P.frame_dt:                      # a wide frame of this look saw them: aim there,
+            xy = tr.last_xy                                          # not at the middle of a 5 m path cell
+        z, d_true, why = sensors.zoom(cam, tr, xy, alpha, st["k"], now)
         w0 = tr.w
         l = belief.look_update(tr, z, d_model)
         st["looks"] += 1
         st["no_face"] += z is None
+        if log:
+            log("look", {"t": now, "track": tr.id, "person": tr.truth, "pos": [round(float(v), 2) for v in cam],
+                         "at": [round(float(xy[0]), 1), round(float(xy[1]), 1)], "d_model": round(d_model, 2),
+                         "z": None if z is None else round(float(z), 2), "ratio": float("%.4g" % l),
+                         "weight_before": float("%.4g" % w0), "weight_after": float("%.4g" % tr.w), "note": why})
         say("look at track %d (person %s%s): d' model %.1f true %.1f, z %s, x %.3g, weight %.4f -> %.4f"
             % (tr.id, tr.truth, " = the missing person" if tr.truth == target and target is not None else "", d_model,
                float(d_true), "none (%s)" % why if z is None else "%.1f" % z, l, w0, tr.w))
@@ -143,6 +182,9 @@ def run(crowd, cond=Conditions(), P=Params(), seed=0, mode="info", trace=False):
                         % (len(new.waypoints), new.dest[0], new.dest[1], new.dest[2],
                            "" if new.look is None else ", then look at track %d" % new.look, new.value, belief.pi0,
                            float(belief.u.sum()), len(belief.tracks)))
+                    if log:
+                        log("plan", {"t": now, "waypoints": [[round(float(v), 1) for v in q] for q in new.waypoints],
+                                     "look": new.look, "value": float("%.4g" % new.value)})
                 plan = new
         v = quad.vel
         tilt = P.cruise_tilt
@@ -174,9 +216,14 @@ def run(crowd, cond=Conditions(), P=Params(), seed=0, mode="info", trace=False):
         said = dec[1].truth
         outcome = "right" if target is not None and said == target else "wrong_person"
     say("%s: declared %s, truth %s" % (outcome, said, "absent" if target is None else target))
-    return {"outcome": outcome, "declared": said, "target": target, "time": now, "looks": st["looks"],
-            "no_face": st["no_face"], "tracks": st["tracks"], "plans": st["plans"], "path_m": st["path"],
-            "pi0": belief.pi0, "n": n, "seed": int(crowd["seed"])}
+    res = {"outcome": outcome, "declared": said, "target": target, "time": now, "looks": st["looks"],
+           "no_face": st["no_face"], "tracks": st["tracks"], "plans": st["plans"], "path_m": st["path"],
+           "pi0": float(belief.pi0), "n": n, "seed": int(crowd["seed"]),
+           # how far from the launch point the missing person started, along the ground [m]
+           "start_dist": None if target is None else round(float(np.hypot(XY[0, target, 0] - W.LAUNCH[0], XY[0, target, 1] - W.LAUNCH[1])), 1)}
+    if log:
+        log("end", res)
+    return res
 
 
 def _one(args):

@@ -72,20 +72,27 @@ class VisTable:
 
 
 class Track:
-    __slots__ = ("id", "w", "b", "t_seen", "hits", "misses", "speed", "anchor", "truth", "looks", "no_face")
+    __slots__ = ("id", "w", "b", "t_seen", "hits", "misses", "speed", "anchor", "truth", "looks", "no_face", "last_xy")
 
     def __init__(self, id_, w, b, t, xy, truth):
         self.id, self.w, self.b, self.t_seen, self.truth = id_, w, b, t, truth
         self.hits, self.misses, self.looks, self.no_face = 1, 0, 0, 0
         self.speed, self.anchor = MEAN_SPEED, (np.array(xy, float), t)
+        self.last_xy = np.array(xy, float)                       # where the latest detection put them (at t_seen)
 
 
 class Belief:
     def __init__(self, net, vis, P, cond):
         self.net, self.vis, self.P, self.cond = net, vis, P, cond
         self.pi0 = P.pi0
-        self.u = (1.0 - P.pi0) * net.uniform()
-        self.lam = P.n_bar * net.uniform()
+        # People not being tracked, as two maps over the path states: u0, the probability that the missing person
+        # is there, and lam0, the expected number of people there. Plus the people remembered from ended tracks:
+        # column j of G is where person j may be now (it sums to 1), gm[j] the probability that they exist at all
+        # (a single detection may have been false), gw[j] the probability that they are the missing person.
+        self.u0 = (1.0 - P.pi0) * net.uniform()
+        self.lam0 = P.n_bar * net.uniform()
+        self.G = np.zeros((net.n_states, 0))
+        self.gm, self.gw, self.gs = np.zeros(0), np.zeros(0), np.zeros(0)
         self.tracks = []
         self._next = 0
         self.miss = np.ones(net.n_states)        # chance that this pass's frames all missed a person in each state
@@ -100,6 +107,16 @@ class Belief:
             v = np.exp(-((self.sxy[i] - self.sxy[j]) ** 2).sum(1) / 200.0) * ((net.state_dir[i] * net.state_dir[j]).sum(1) > 0)
             net._near = csr_matrix((v, (i, j)), shape=(net.n_states, net.n_states))
         self.near = net._near
+
+    @property
+    def u(self):
+        """Probability, per path state, that the missing person is there and not being tracked."""
+        return self.u0 + self.G @ (self.gw * self.gm) if len(self.gm) else self.u0
+
+    @property
+    def lam(self):
+        """Expected number of people per path state who are not being tracked."""
+        return self.lam0 + self.G @ self.gm if len(self.gm) else self.lam0
 
     # ---- geometry ------------------------------------------------------------------------------------------
     def p_cells(self, cam, yaw, tilt_deg):
@@ -126,8 +143,10 @@ class Belief:
     # ---- updates (section 7, items 1 to 5) -----------------------------------------------------------------
     def predict(self, dt):
         self.miss = 1.0 - (1.0 - self.miss) * math.exp(-dt / self.P.visit_s)        # a pass fades into the past
-        self.u = self.net.step(self.u, MEAN_SPEED, dt)
-        self.lam = self.net.step(self.lam, MEAN_SPEED, dt)
+        self.u0 = self.net.step(self.u0, MEAN_SPEED, dt)
+        self.lam0 = self.net.step(self.lam0, MEAN_SPEED, dt)
+        if len(self.gm):
+            self.G = self.net.step(self.G, self.gs, dt)
         if self.tracks:
             B = self.net.step(np.stack([t.b for t in self.tracks], 1), np.array([t.speed for t in self.tracks]), dt)
             for k, t in enumerate(self.tracks):
@@ -165,7 +184,7 @@ class Belief:
                         t.speed = float(np.clip(dist / max(now - t.anchor[1], 0.5), 1.0, 1.7))
                     t.anchor = (xy, now)
                 t.b /= t.b.sum()
-                t.t_seen, t.truth, t.hits, t.misses = now, truth, t.hits + 1, 0
+                t.t_seen, t.truth, t.hits, t.misses, t.last_xy = now, truth, t.hits + 1, 0, xy
                 keep.append(t)
                 continue
             if float(t.b @ p_s) > 0.5:                           # should have been seen and was not
@@ -197,15 +216,32 @@ class Belief:
             if dist > 4.0:
                 continue                                         # not on a path: a false detection
             p = max(float(p_cell[c]), 0.05)
-            w = (self.u[2 * c] + self.u[2 * c + 1]) * p / ((self.lam[2 * c] + self.lam[2 * c + 1]) * p + P.false_rate / n_view)
+            # Who is this? Somebody never seen (lam0), one of the people remembered (their share of the cell), or
+            # nobody (a false detection). The new track is the missing person with the matching mix of chances.
+            known = self.gm * (self.G[2 * c] + self.G[2 * c + 1])
+            den = (self.lam0[2 * c] + self.lam0[2 * c + 1] + known.sum()) * p + P.false_rate / n_view
+            w = (self.u0[2 * c] + self.u0[2 * c + 1] + (self.gw * known).sum()) * p / den
             b = kern[k] * (self.u + 1e-15)
+            self.gm = self.gm * (1.0 - known * p / den)          # a remembered person found again is tracked again
             tr = Track(self._next, w, b / b.sum(), now, xy, truth)
             self._next += 1
             self.tracks.append(tr)
             born.append(tr)
         f = self.thin(p_s)
-        self.u *= f
-        self.lam *= f
+        self.u0 *= f
+        self.lam0 *= f
+        if len(self.gm):
+            # A remembered person not seen where the drone looks is somewhere else, or was never a separate person
+            # (the same person tracked twice, a false detection): the more often they fail to show up where they
+            # should be, the less likely they exist. Somebody sure to exist (gm = 1) would only move.
+            Gf = self.G * f[:, None]
+            left = Gf.sum(0)
+            self.gm = self.gm * left / np.maximum(1.0 - self.gm * (1.0 - left), 1e-12)
+            self.G = Gf / np.maximum(left, 1e-300)
+            keep_g = self.gm > 0.02
+            if not keep_g.all():
+                self.u0 += self.G[:, ~keep_g] @ (self.gw[~keep_g] * self.gm[~keep_g])     # what is left of them
+                self.G, self.gm, self.gw, self.gs = self.G[:, keep_g], self.gm[keep_g], self.gw[keep_g], self.gs[keep_g]
         self._normalise()
         return born
 
@@ -220,8 +256,13 @@ class Belief:
         return (h + (1.0 - h) * m1) / (h + (1.0 - h) * m0)
 
     def _dissolve(self, t):
-        self.u += t.w * t.b
-        self.lam += (1.0 if t.hits >= 2 else 0.3) * t.b
+        if self.P.memory:
+            m = self.P.exists if t.hits >= 2 else 0.3            # seen once only: perhaps a false detection
+            self.G = np.column_stack([self.G, t.b / t.b.sum()])
+            self.gm, self.gw, self.gs = np.append(self.gm, m), np.append(self.gw, min(t.w / m, 1.0)), np.append(self.gs, t.speed)
+        else:
+            self.u0 += t.w * t.b
+            self.lam0 += (1.0 if t.hits >= 2 else 0.3) * t.b
 
     def look_update(self, tr, z, d_model):
         """A zoom look at a track: its odds are multiplied by the likelihood ratio of the score. No face: no change."""
@@ -235,9 +276,10 @@ class Belief:
         return l
 
     def _normalise(self):
-        s = self.pi0 + float(self.u.sum()) + sum(t.w for t in self.tracks)
+        s = self.pi0 + float(self.u0.sum()) + float(self.gw @ self.gm) + sum(t.w for t in self.tracks)
         self.pi0 /= s
-        self.u /= s
+        self.u0 /= s
+        self.gw = self.gw / s
         for t in self.tracks:
             t.w /= s
 
