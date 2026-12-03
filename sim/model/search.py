@@ -102,7 +102,8 @@ def run(crowd, cond=Conditions(), P=Params(), seed=0, mode="info", trace=False, 
     planner = Planner(world, net, P, cond, rng, mode)
     if sensors is None:
         sensors = ModelSensors(world, net, walk, XY, HD, target, cond, P, rng)
-    st = {"k": 0, "looks": 0, "no_face": 0, "tracks": 0, "plans": 0, "path": 0.0}
+    st = {"k": 0, "looks": 0, "no_face": 0, "tracks": 0, "plans": 0, "path": 0.0,
+          "t_seen": None, "t_look": None, "looks_target": 0, "looked": set()}     # the phases of the search, for the report
 
     def say(msg):
         if trace:
@@ -119,6 +120,8 @@ def run(crowd, cond=Conditions(), P=Params(), seed=0, mode="info", trace=False, 
         st["path"] += float(np.linalg.norm(cam - p0))
         p_cell = belief.p_cells(cam, yaw, tilt)
         dets = sensors.wide(cam, yaw, tilt, st["k"], p_cell, np.array(quad.vel))
+        if st["t_seen"] is None and target is not None and any(d[1] == target for d in dets):
+            st["t_seen"] = now
         born = belief.wide_update(p_cell, dets, now)
         st["tracks"] += len(born)
         if log:
@@ -158,6 +161,12 @@ def run(crowd, cond=Conditions(), P=Params(), seed=0, mode="info", trace=False, 
         l = belief.look_update(tr, z, d_model)
         st["looks"] += 1
         st["no_face"] += z is None
+        if tr.truth is not None:
+            st["looked"].add(tr.truth)
+        if tr.truth == target and target is not None and z is not None:
+            st["looks_target"] += 1
+            if st["t_look"] is None:
+                st["t_look"] = now
         if log:
             log("look", {"t": now, "track": tr.id, "person": tr.truth, "pos": [round(float(v), 2) for v in cam],
                          "at": [round(float(xy[0]), 1), round(float(xy[1]), 1)], "d_model": round(d_model, 2),
@@ -219,6 +228,9 @@ def run(crowd, cond=Conditions(), P=Params(), seed=0, mode="info", trace=False, 
     res = {"outcome": outcome, "declared": said, "target": target, "time": now, "looks": st["looks"],
            "no_face": st["no_face"], "tracks": st["tracks"], "plans": st["plans"], "path_m": st["path"],
            "pi0": float(belief.pi0), "n": n, "seed": int(crowd["seed"]),
+           # when the missing person was first detected, when a look first found their face, how many looks did,
+           # and how many different people were looked at
+           "t_seen": st["t_seen"], "t_look": st["t_look"], "looks_target": st["looks_target"], "people_looked": len(st["looked"]),
            # how far from the launch point the missing person started, along the ground [m]
            "start_dist": None if target is None else round(float(np.hypot(XY[0, target, 0] - W.LAUNCH[0], XY[0, target, 1] - W.LAUNCH[1])), 1)}
     if log:

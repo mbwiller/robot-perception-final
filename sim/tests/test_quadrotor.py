@@ -72,8 +72,7 @@ def test3():
         rms = math.sqrt(float(np.mean(ct ** 2)))
         ok_t = ts is not None and abs(ts - tp) <= 0.10 * tp
         print(f"  wind {ws:4.1f} m/s gusts={gusts}: max cross-track {mx:.2f} m, RMS {rms:.2f} m, "
-              f"flown {ts if ts is None else round(ts, 1)} s, predicted {tp:.1f} s, "
-              f"max tilt-free check")
+              f"flown {ts if ts is None else round(ts, 1)} s, predicted {tp:.1f} s")
         if ws == 10.0:
             check("10 m/s max cross-track < 2 m", mx < 2.0, f"({mx:.2f})")
         check(f"{ws:.0f} m/s flown time within 10% of predicted", ok_t,
