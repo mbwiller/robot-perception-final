@@ -193,8 +193,48 @@ def K_eye(face):
     return face_id.eye_distance_px(face)
 
 
+def detection_table(name, world, P):
+    """One row per person inside each wide frame of a run: what the Python world says of the view (share in sight,
+    box height, slant range, elevation) and whether the detector found them. False detections are rows without a
+    person. From the run's frames.jsonl to sim/data/closed_loop/<run>.detections.csv, which is small enough for git."""
+    import csv
+    rows = []
+    with open(K.RENDERS / "closed_loop" / name / "frames.jsonl") as f:
+        for line in f:
+            fr = json.loads(line)
+            cam = np.array(fr["pos"], float)
+            ids = [q[0] for q in fr["people"]]
+            xy = np.array([q[1:3] for q in fr["people"]], float)
+            pts = np.column_stack([xy, np.full(len(xy), SR.BODY_Z)])
+            best = {}
+            for b in fr["boxes"]:
+                if b["person"] is None:
+                    rows.append({"t": fr["t"], "person": "", "detected": 1, "score": round(b["score"], 3)})
+                else:
+                    best[b["person"]] = max(best.get(b["person"], 0.0), b["score"])
+            inv = np.nonzero(S.in_wide_view(cam, fr["yaw"], fr["tilt"], pts, P))[0]
+            if not len(inv):
+                continue
+            nu = world.visible_fraction(cam[:2], cam[2], xy[inv])
+            d = pts[inv] - cam
+            g = np.hypot(d[:, 0], d[:, 1])
+            slant, elev = np.hypot(g, d[:, 2]), np.arctan2(-d[:, 2], np.maximum(g, 1e-9))
+            for i, a, r, e in zip(inv, nu, slant, elev):
+                sc = best.get(ids[i])
+                rows.append({"t": fr["t"], "person": ids[i], "nu": round(float(a), 3), "box_px": round(float(S.box_px(r, e, P)), 2),
+                             "slant_m": round(float(r), 1), "elev_deg": round(math.degrees(float(e)), 1),
+                             "detected": int(sc is not None), "score": "" if sc is None else round(sc, 3)})
+    dst = K.DATA / "closed_loop" / (name + ".detections.csv")
+    with open(dst, "w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=["t", "person", "nu", "box_px", "slant_m", "elev_deg", "detected", "score"])
+        w.writeheader()
+        w.writerows(rows)
+    return dst, len(rows)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--table", default="", metavar="RUN", help="only rebuild the detection table of a finished run")
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--n", type=int, default=16, help="people in the crowd (at most the number built, less one when absent)")
     ap.add_argument("--present", choices=("yes", "no", "draw"), default="yes", help="is the missing person on the island")
@@ -212,6 +252,9 @@ def main():
     cond = Conditions(a.light, a.visibility, a.wind)
     P = Params() if a.t_max is None else Params(t_max=a.t_max)
     world, net, _ = SR.context()
+    if a.table:
+        print("%s: %d rows" % detection_table(a.table, world, P))
+        return 0
     crowd = C.make_crowd(net, a.seed, a.n, presets=K.built_presets(), present={"yes": True, "no": False, "draw": None}[a.present])
     n = len(crowd["people"])
     name = a.name or "n%02d_s%04d_%s_%s_w%g_v%g_%s" % (n, a.seed, "present" if crowd["target"] is not None else "absent",
@@ -260,6 +303,7 @@ def main():
     dst.mkdir(parents=True, exist_ok=True)
     (dst / (name + ".json")).write_text(json.dumps(summary, indent=1))
     (out / "run.json").write_text(json.dumps(summary, indent=1))
+    detection_table(name, world, P)
 
     seen = [e for e in looks if e.get("similarity") is not None]
     tgt = [e for e in seen if e["person"] == crowd["target"]]
