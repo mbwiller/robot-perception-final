@@ -1,0 +1,299 @@
+% Analysis section of the report (task M7). Every number is a macro from ../numbers.tex, which
+% src/analysis_numbers.py writes from the model's parameters and the experiment results. Figures are drawn by
+% src/make_figures.py. The report (task M10) inputs this file.
+
+\section{What the models imply}\label{sec:analysis}
+
+This section starts from the sensor and vehicle models and shows how each measurement depends on the robot's state, on the conditions and on the person looked for. Table~\ref{tab:dependence} lists every dependence, the term that carries it and the figure that tests it against rendered images or the simulated vehicle. Five results follow. Each closed form below is checked against the simulation code by the script that produces the numbers.
+
+\subsection{The two sensor laws}
+
+A look with the zoom camera at person $j$, from slant range $r$, yaw $\alpha$ off the direction the face points and elevation $\varepsilon$ above it, sees the eyes
+\begin{equation}\label{eq:ne}
+n_e = \frac{b_e}{\iota_{\rm eff}\,r},\qquad
+\iota_{\rm eff}^2 = \iota^2 + k_b^2\Big[(\omega t_e)^2 + \Big(\frac{v_\perp t_e}{r}\Big)^2\Big],\qquad \omega = \omega_0\,(1 + w/5)
+\end{equation}
+pixels apart. Here $b_e$ is the distance between the eyes, $\iota$ the angle of one pixel, $t_e$ the exposure time, $\omega$ the shake rate of the line of sight in wind $w$ (m/s), and $v_\perp$ the speed of camera and face relative to each other across the line of sight. With the drone hovering, $v_\perp = v_T\lvert\sin\alpha\rvert$ for a person walking at $v_T$. The face network then returns a score $z$ that is normal with unit variance, with mean $0$ for a stranger and mean
+\begin{equation}\label{eq:dprime}
+d' = d'_{\max}\; g_{\rm res}(n_e)\; g_{\rm pose}(\alpha,\varepsilon)\; C_{\rm rel}(r,V)^{a_f}\; g_{\rm light}
+\end{equation}
+for the person on the reference photo, where
+\begin{equation}\label{eq:factors}
+\begin{gathered}
+g_{\rm res} = \frac{1}{1 + (n_{50}/n_e)^m},\qquad
+C_{\rm rel} = \frac{1}{1 + K_s\,(e^{\beta r} - 1)},\\
+g_{\rm pose} = \exp\!\Big(-\frac{\alpha^2}{2\sigma_\alpha^2} - \frac{(\varepsilon-\varepsilon_0)^2}{2\sigma_\varepsilon^2}\Big)\quad \text{for } \lvert\alpha\rvert < \alpha_{\lim}(\varepsilon),
+\end{gathered}
+\end{equation}
+$g_{\rm pose} = 0$ beyond the yaw limit, $\beta = 3.912/V$ for visibility $V$, and $g_{\rm light}$ is \numgsun{} at midday and \numgdusk{} at dusk. The yaw limit $\alpha_{\lim}$ is $\alpha_{\max} = \numalphamax^\circ$ up to $30^\circ$ of elevation and falls to $80^\circ$ at $60^\circ$.
+
+The wide camera detects a person of whom the share $\nu$ is in view with probability
+\begin{equation}\label{eq:pd}
+P_D = \Phi\Big(a_h\ln\frac{\nu\,h}{h_{50}} + a_C\ln C_{\rm rel}(r,V) - a_L\,\mathbf 1[\text{dusk}]\Big),\qquad
+h = \frac{H_T\cos\varepsilon + D_T\sin\varepsilon}{\iota_w\,r},
+\end{equation}
+where $h$ is the person's height in the frame in pixels.
+
+\newcommand{\smearfig}[1]{to come}
+\IfFileExists{figures/smear.pdf}{\renewcommand{\smearfig}[1]{Fig.~\ref{fig:smear}##1}}{}
+\begin{table}[t]
+\centering\footnotesize\setlength{\tabcolsep}{4pt}
+\caption{How the measurements depend on the robot, the conditions and the person. Each line names the term of \eqref{eq:ne}--\eqref{eq:pd} or of the vehicle model that carries the dependence, and the figure in which rendered images or the simulated vehicle are set against it.}\label{tab:dependence}
+\begin{tabular}{@{}llll@{}}
+\toprule
+The measurement depends on & through & effect & tested in \\
+\midrule
+Robot position: range $r$ & $n_e \propto 1/r$,\ \ $h \propto 1/r$ & score and detection fall & Figs.~\ref{fig:resolution}, \ref{fig:detection}a \\
+Robot position: angle to face $\alpha$ & $g_{\rm pose}$ & score falls; none past $\alpha_{\lim}$ & Fig.~\ref{fig:pose}a \\
+Robot orientation: pan, tilt & projection (9.59)--(9.64) & where the person is in the frame & Fig.~\ref{fig:pixel} \\
+Robot velocity & $v_\perp t_e/r$ in $\iota_{\rm eff}$ & smear lowers $n_e$ & \smearfig{a} \\
+Wind $w$ & drag, tilt; shake $\omega$ & slower flight; smear & Fig.~\ref{fig:wind}; \smearfig{b} \\
+Light & $t_e$, $g_{\rm light}$, $a_L$ & smear, lower score, fewer seen & Figs.~\ref{fig:foglight}b, \ref{fig:detection}c \\
+Visibility $V$ & $C_{\rm rel}(r,V)$ & score and detection fall with range & Figs.~\ref{fig:foglight}a, \ref{fig:detection}b \\
+Person's heading & $\alpha$ is measured from it & the cone turns with the person & Fig.~\ref{fig:cone} \\
+Person's speed $v_T$ & $v_\perp$; where the cone is on arrival & smear; aim ahead of the person & Figs.~\ref{fig:cone}, \ref{fig:search} \\
+Person's head tilt & $\varepsilon - \varepsilon_0$ & score peaks at $\varepsilon_0$ & Fig.~\ref{fig:pose}b \\
+Obstacles & line of sight (9.72) & share in view $\nu$, or no look & Fig.~\ref{fig:sight} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Result 1: the face cone}
+
+Write \eqref{eq:ne} for a hovering drone as
+\begin{equation}\label{eq:AB}
+n_e = \frac{b_e}{\sqrt{A^2r^2 + B^2}},\qquad A^2 = \iota^2 + (k_b\,\omega\,t_e)^2,\qquad B = k_b\,v_T\,t_e\,\lvert\sin\alpha\rvert .
+\end{equation}
+$A$ is the angle one pixel and the shake cover together; $B$ is the length the walking person smears across during the exposure.
+
+\begin{proposition}\label{prop:cone}
+(i) In every direction $(\alpha,\varepsilon)$ with $\lvert\alpha\rvert < \alpha_{\lim}(\varepsilon)$, $d'$ falls strictly with range $r$.
+(ii) For every $r$ and $\varepsilon$, $d'$ falls strictly with $\lvert\alpha\rvert$ up to the yaw limit, provided $m\,\lvert\cot\alpha_{\max}\rvert < \alpha_{\max}/\sigma_\alpha^2$ (angles in radians).
+(iii) For every $r$ and $\alpha$, $d'$ rises with $\varepsilon$ up to $\varepsilon_0$ and falls after it.
+\end{proposition}
+\begin{proof}
+(i) By \eqref{eq:AB} $n_e$ falls with $r$; $g_{\rm res}$ rises with $n_e$; $C_{\rm rel}$ falls with $r$; the other factors do not contain $r$.
+(ii) Up to $90^\circ$, $B$ grows with $\lvert\alpha\rvert$, so $n_e$ and $g_{\rm res}$ fall, and $g_{\rm pose}$ falls. Beyond $90^\circ$ $B$ shrinks again and $g_{\rm res}$ recovers, at the rate
+$\partial\ln g_{\rm res}/\partial\alpha = m\,(1 - g_{\rm res})\,B^2\lvert\cot\alpha\rvert/(A^2r^2 + B^2) \le m\lvert\cot\alpha\rvert$,
+while $\partial\ln g_{\rm pose}/\partial\alpha = -\alpha/\sigma_\alpha^2$. Since $m\,\sigma_\alpha^2 > 1$, the difference $m\lvert\cot\alpha\rvert - \alpha/\sigma_\alpha^2$ grows with $\alpha$ beyond $90^\circ$, so it is negative up to $\alpha_{\max}$ if it is negative there. With the fitted numbers it is: $\numyawcondlhs < \numyawcondrhs$.
+(iii) Only $g_{\rm pose}$ contains $\varepsilon$ once $r$ and $\alpha$ are fixed.
+\end{proof}
+
+So the set of camera positions from which a look is worth taking, $d' \ge d_0$, is star-shaped about the face: in each direction it is the segment from the face out to a reach $r_{\max}(\alpha,\varepsilon)$, and the reach is largest straight ahead at elevation $\varepsilon_0$. Let $D(\alpha,\varepsilon) = d'_{\max}\,g_{\rm light}\,g_{\rm pose}(\alpha,\varepsilon)$ be the separation an arbitrarily sharp image would give and $\rho = d_0/D$. In clear air ($C_{\rm rel} = 1$), solving $g_{\rm res} = \rho$ with \eqref{eq:AB} gives
+\begin{equation}\label{eq:reach}
+r_{\rm res} = \frac{1}{A}\sqrt{\Big(\frac{b_e}{n^*}\Big)^2 - B^2},\qquad n^* = n_{50}\Big(\frac{\rho}{1-\rho}\Big)^{1/m},
+\end{equation}
+and no reach at all when $\rho \ge 1$ or $b_e/n^* \le B$. The eye spacing $n^*$ at which a look stops being worth taking is \numnstarmidday{} pixels at midday and \numnstardusk{} at dusk, straight ahead. Wind enters through $A$, light through $A$ (exposure) and $\rho$, the person's speed through $B$, their heading and head tilt through $\rho$.
+
+In fog $d' = D\,g_{\rm res}\,C_{\rm rel}^{a_f}$ still falls strictly with $r$, so the reach $r_{\max}$ is the single root of $d' = d_0$. It has no closed form, but replacing a factor of $d'$ by something larger gives closed-form upper bounds:
+\begin{align}
+C_{\rm rel} \le 1:&\qquad r_{\max} \le r_{\rm res}\ \text{of \eqref{eq:reach}}, \nonumber\\
+g_{\rm res} \le 1:&\qquad r_{\max} \le r_{\rm fog} = \frac{1}{\beta}\ln\!\Big(1 + \frac{\rho^{-1/a_f} - 1}{K_s}\Big), \label{eq:rfog}\\
+g_{\rm res} \le \Big(\frac{b_e}{n_{50}A\,r}\Big)^{m},\ C_{\rm rel} \le e^{-\beta r}:&\qquad
+r_{\max} \le r_W = \frac{m}{a_f\beta}\,W_0\!\Big(\frac{a_f\beta}{m}\,\frac{b_e}{n_{50}A}\,\rho^{-1/m}\Big), \label{eq:rW}
+\end{align}
+where $W_0$ is the Lambert $W$ function, which the midterm used for the detection range in fog. The third bound keeps resolution and fog in one expression and is the tightest of the three in haze (Table~\ref{tab:cone}).
+
+\begin{table}[t]
+\centering\small
+\caption{Reach of the face cone straight ahead at elevation $\varepsilon_0$: the three closed-form bounds and the root of $d' = d_0$ found numerically from the simulation's own $d'$. Visibility is 10 km unless given. Last two columns: the best look and the ground area with $d' \ge d_0$ among the legal hover points at the 20 m flight level (30 to 150 m from the person on the ground), for a person walking at 1.4 m/s.}\label{tab:cone}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+Condition & $r_{\rm res}$ (m) & $r_{\rm fog}$ (m) & $r_W$ (m) & $r_{\max}$ (m) & best legal $d'$ & area (m$^2$) \\
+\midrule
+Midday, calm & \numreachresmiddaycalm & \numreachfogmiddaycalm & \numreachWmiddaycalm & \numreachmiddaycalm & \numbestdmiddaycalm & \numareamiddaycalm \\
+Midday, wind 10 m/s & \numreachresmiddaywind & \numreachfogmiddaywind & \numreachWmiddaywind & \numreachmiddaywind & \numbestdmiddaywind & \numareamiddaywind \\
+Midday, visibility 1 km & \numreachreshaze & \numreachfoghaze & \numreachWhaze & \numreachhaze & \numbestdhaze & \numareahaze \\
+Midday, visibility 300 m & \numreachresfog & \numreachfogfog & \numreachWfog & \numreachfog & \numbestdfog & \numareafog \\
+Dusk, calm & \numreachresduskcalm & \numreachfogduskcalm & \numreachWduskcalm & \numreachduskcalm & \numbestdduskcalm & \numareaduskcalm \\
+Dusk, wind 5 m/s & \numreachresduskwindfive & \numreachfogduskwindfive & \numreachWduskwindfive & \numreachduskwindfive & \numbestdduskwindfive & \numareaduskwindfive \\
+Dusk, wind 10 m/s & \numreachresduskwind & \numreachfogduskwind & \numreachWduskwind & \numreachduskwind & \numbestdduskwind & \numareaduskwind \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{When no legal look exists.} The drone may hover only at the three flight levels and no closer than 30 m to a person on the ground. At the lowest level the closest legal point is $r_{\min} = \numrmin$ m from the face, at elevation $\numepsclosest^\circ$. A legal look exists if $d' \ge d_0$ there, and none exists if even the largest $g_{\rm pose}$ of any legal point cannot make up for the resolution at $r_{\min}$. Both conditions are of the form $g_{\rm res}\big(n_e(r_{\min})\big) \gtrless \rho$; solved for the wind with \eqref{eq:ne} they read
+\begin{equation}\label{eq:wlimit}
+w_{1,2} = 5\left[\frac{1}{k_b\,\omega_0\,t_e}\sqrt{\Big(\frac{b_e}{n^*_{1,2}\,r_{\min}}\Big)^2 - \iota^2}\; - 1\right],
+\end{equation}
+with $n^*_1$ from $\rho$ at the closest point and $n^*_2$ from $\rho$ at the best-posed legal point. A legal look exists for $w \le w_1$ and none for $w > w_2$. At dusk $w_1 = \numwlook$ m/s and $w_2 = \numwnolook$ m/s; the simulation's cone disappears at \numwclear{} m/s in clear air (\numwtrue{} m/s at 10 km visibility), so the closest point is the last to go. The quadrotor cannot hold position in more than \numvtop{} m/s of wind (Result 4). In every condition the drone can fly in, then, a legal look exists. What the hard corner of the experiment, dusk with 10 m/s wind, does is shorten the reach from \numreachmiddaycalm{} m to \numreachduskwind{} m and shrink the legal part of the cone to a fifth of its midday area (Fig.~\ref{fig:cone}).
+
+\subsection{Result 2: what a look is worth, and how many are needed}
+
+With probability $\epsilon = \numepsout$ a look is garbage and its score is drawn flat over the whole score range, with density $q$ in units of $z$. A score $z$ from a look of separation $d'$ at person $j$ multiplies the odds that $j$ is the missing person by
+\begin{equation}\label{eq:lr}
+\ell(z) = \frac{f_1(z)}{f_0(z)},\qquad f_1 = (1-\epsilon)\,\varphi(z - d') + \epsilon q,\qquad f_0 = (1-\epsilon)\,\varphi(z) + \epsilon q ,
+\end{equation}
+with $\varphi$ the standard normal density. The planner values a look at a person of probability $\pi$ by the expected entropy reduction, textbook (14.13), $I(\pi, d') = H(\pi) - \mathrm E_z\,H(\pi \mid z)$, in nats.
+
+\begin{proposition}\label{prop:look}
+(i) $0 \le I(\pi,d') \le (1-\epsilon)\,H(\pi)$.
+(ii) For $\epsilon = 0$, $I$ grows with $d'$.
+(iii) For weak looks, $I(\pi,d') = \tfrac12\,\kappa\,\pi(1-\pi)\,d'^2 + O(d'^3)$ with $\kappa = (1-\epsilon)^2\!\int z^2\varphi(z)^2/f_0(z)\,dz$, which is 1 for $\epsilon = 0$ and \numkappa{} here.
+(iv) For every score and every $d'$, $1/\ell_{\max} \le \ell(z) \le \ell_{\max}$ with $\ell_{\max} = 1 + (1-\epsilon)/(\epsilon q\sqrt{2\pi}) = \numlmax$.
+\end{proposition}
+\begin{proof}
+(i) Let $b$ say whether the look was garbage. Telling the drone $b$ can only add information, $b$ alone says nothing about the person, and a garbage score says nothing either, so $I \le (1-\epsilon)\,I_{\epsilon=0} \le (1-\epsilon)H(\pi)$.
+(ii) A score of separation $d_1 < d_2$ can be made from one of separation $d_2$ without knowing who the person is: multiply it by $d_1/d_2$ and add normal noise of variance $1 - (d_1/d_2)^2$. Processing a measurement cannot add information.
+(iii) $I$ is $\pi\,\mathrm{KL}(f_1\Vert\bar f) + (1-\pi)\,\mathrm{KL}(f_0\Vert\bar f)$ with $\bar f = \pi f_1 + (1-\pi)f_0$. With $f_1 - f_0 = (1-\epsilon)\,d'\,z\,\varphi(z) + O(d'^2)$, expanding the logarithms to second order leaves $\tfrac12\pi(1-\pi)\int (f_1 - f_0)^2/f_0$.
+(iv) The numerator of \eqref{eq:lr} is at most $(1-\epsilon)\varphi(0) + \epsilon q$ and the denominator at least $\epsilon q$; the same with the two exchanged.
+\end{proof}
+
+For $\epsilon > 0$ the script confirms (ii) numerically for $\pi$ from 0.01 to 0.9 and $d'$ from 0 to 12. At $\pi = 0.2$ the exact value is \numweakhalf{} of $\tfrac12\pi(1-\pi)d'^2$ at $d' = 0.5$ and \numweakone{} of it at $d' = 1$. A look saturates quickly: at $\pi = 0.2$, where the uncertainty is $H = \numentropyprior$ nats, a look at $d' = 3$ is worth \numinfothree{} nats and one at $d' = 6$ already \numinfosat{}. This is why the value of a look is nearly flat inside the cone at midday and has a clear peak only in the hard corner (Fig.~\ref{fig:cone}).
+
+\paragraph{The least number of looks.} When a person is first detected, their track gets at most the weight $(1-\pi_0)/\bar N$ against $\pi_0$ for ``not on the island'' (belief rule 3): odds of $(1-\pi_0)/(\bar N\pi_0) = \numoddsnew$, whatever has been learnt about everybody else. Only looks at $j$ change these odds, each by its $\ell$. Naming $j$ needs $\pi_j \ge 0.99$, hence odds of at least 99 against ``not on the island'' alone, so by (iv) at least
+\begin{equation}\label{eq:kmin}
+K_{\min} = \left\lceil \frac{\ln\!\big(99\,\bar N\,\pi_0/(1-\pi_0)\big)}{\ln \ell_{\max}} \right\rceil = \numkmin
+\end{equation}
+looks at $j$ in which a face is found, for any policy. One look would do only if the drone expected fewer than \numnbarone{} people on the island. For looks of a given separation $\ell_{\max}$ is replaced by $\sup_z\ell$, which is \numlsupone, \numlsuptwo, \numlsupthree{} and \numlsupsix{} at $d' = 1, 2, 3$ and $6$: a look at $d' = 1$ needs \numkminone{} agreeing scores, and from $d' = 2$ up two are enough. The cut at $d_0 = 3$ is therefore not what forces a second look; the outlier term is.
+
+\subsection{Result 3: time to identify}
+
+Let $T$ be the time at which the missing person is named. The policy may be any rule that turns what the drone has seen so far into flight, pointing and looks, as long as a look is taken from a hover at a legal point of the person's face cone, takes $t_d = \numtlook$ s and is aimed at one person. Three things bound $T$ from below.
+
+\paragraph{Looks at the missing person.} By \eqref{eq:kmin}, $T \ge S + K_{\min}\,t_d$, where $S$ is the time at which the first look at them begins.
+
+\paragraph{Getting there.} $S$ is at least the time $\tau^*$ that a drone which knew who and where the missing person is would need to be hovering in their cone. From a hover, the planner's flight law (Result 4) reaches distance $\mathcal D(\tau) = a\tau^2/4$ in time $\tau \le 2v_a/a$ and $v_a(\tau - v_a/a)$ after that, so
+\begin{equation}\label{eq:tau}
+\begin{gathered}
+\tau^* = \min\big\{\tau:\ \text{some legal point of the cone at time } \tau \text{ is within } \mathcal D(\tau) \text{ of the launch point}\big\},\\
+T \ge \tau^* + K_{\min}\,t_d .
+\end{gathered}
+\end{equation}
+Trees and buildings cut the cone, so $\tau^*$ is computed run by run from the crowd file.
+
+\paragraph{Whom to look at first.} The wide camera shows where people are, not who they are.
+
+\begin{proposition}\label{prop:order}
+Let the missing person be equally likely to be any of the $N$ people, independently of where and how they walk. If a policy names the missing person with probability $p_s$, then over the runs in which it does, the mean number of different people it looks at is at least $(p_sN + 1)/2$.
+\end{proposition}
+\begin{proof}
+Run the policy on the same crowd with every look answered as for a stranger, and let $\sigma_1, \sigma_2, \dots, \sigma_M$ be the people it looks at, in the order of their first looks. The true run is the same up to the first look at the missing person. Given the crowd and the policy's own randomness, the missing person is equally likely to be any of the $N$ people, so their place $J$ in the order satisfies $P(J = k) = P(M \ge k)/N \le 1/N$. An event of probability $p_s$ on which $J$ is as small as it can be therefore has $\mathrm E[J \mid \cdot\,] \ge (p_sN + 1)/2$.
+\end{proof}
+
+Each look takes $t_d$, so with \eqref{eq:kmin}
+\begin{equation}\label{eq:lookbound}
+\mathrm E[T \mid \text{named}] \;\ge\; t_d\Big(\frac{p_sN - 1}{2} + K_{\min}\Big).
+\end{equation}
+
+\paragraph{First sight.} A person must be detected before a look can be aimed at them. The textbook's random search, (13.12) with the search rate (13.5), gives $P(\text{seen by } t) = 1 - e^{-\gamma t}$ with $\gamma = W v_a/A$. Here $W = \numsweepwidth$ m is the width of the wide frame on the ground at the range where $P_D = \tfrac12$ (\numdetrange{} m ahead in clear midday air, from \eqref{eq:pd}), $A = \numsearcharea$ m$^2$ is the search area and $v_a = 15$ m/s, so $\gamma = \numgamma$ per second and the mean is \nummeanrandom{} s. A sweep that never covers ground twice has $P = \min(1, \gamma t)$ and mean \nummeansweep{} s, which no path can beat with this footprint when the person is equally likely to be anywhere. Both figures assume nothing blocks the view.
+
+\paragraph{Against the simulation.} Table~\ref{tab:time} sets these against the planner in the Python tier, midday, calm, clear.
+
+\begin{table}[t]
+\centering\small
+\caption{Time to name the missing person when they are on the island, by crowd size: the bounds of this section and the planner in simulation (means over the runs that end with the right person named). The three parts of the time are measured to the first detection of the missing person, from there to the first look that finds their face, and from there to the end.}\label{tab:time}
+\begin{tabular}{@{}rrrrrrrrr@{}}
+\toprule
+ & \multicolumn{2}{c}{people looked at} & \multicolumn{2}{c}{time (s)} & \multicolumn{3}{c}{of the planner's time (s)} & looks \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-8}
+$N$ & bound & planner & bound \eqref{eq:lookbound} & planner & first sight & to first look & to the end & taken \\
+\midrule
+8 & \numleastpeopleeight & \numpeopleeight & \numlookboundeight & \numtimeeight & \numseeneight & \numseentolookeight & \numlooktoendeight & \numlookseight \\
+16 & \numleastpeoplesixteen & \numpeoplesixteen & \numlookboundsixteen & \numtimesixteen & \numseensixteen & \numseentolooksixteen & \numlooktoendsixteen & \numlookssixteen \\
+32 & \numleastpeoplethirtytwo & \numpeoplethirtytwo & \numlookboundthirtytwo & \numtimethirtytwo & \numseenthirtytwo & \numseentolookthirtytwo & \numlooktoendthirtytwo & \numlooksthirtytwo \\
+64 & \numleastpeoplesixtyfour & \numpeoplesixtyfour & \numlookboundsixtyfour & \numtimesixtyfour & \numseensixtyfour & \numseentolooksixtyfour & \numlooktoendsixtyfour & \numlookssixtyfour \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+In the number of people examined the planner is close to the bound of Proposition~\ref{prop:order}: with 16 people it looks at \numpeoplesixteen{} of them on average where no policy can do with fewer than \numleastpeoplesixteen, and over the four crowd sizes it is \numpeopleoverlow{} to \numpeopleoverhigh\,\% above the bound. It takes \numlookstargetsixteen{} looks that find the missing person's face, against $K_{\min} = \numkmin$. In time it is far above the bounds: \numtimesixteen{} s against \numlookboundsixteen{} s from \eqref{eq:lookbound}, and a median of \numinformedratio{} times the informed drone's $\tau^* + K_{\min}t_d$ of \eqref{eq:tau} (quartiles \numinformedratiolow{} to \numinformedratiohigh; $\tau^*$ averages \numinformedmean{} s over the \numinformedruns{} runs). The bounds charge nothing for flying from one person's cone to the next, for people seen from behind, or for the two sight lines in five that trees and buildings block (Fig.~\ref{fig:sight}). Each person examined costs the planner about \numperpersonsixteen{} s, of which the looks themselves are \numlooktimesixteen{} s. Both the bound and the measured time grow linearly with the crowd, the bound by $t_d/2 = 1$ s per person and the planner by \numslope{} s per person. The mean at 64 people is an underestimate: it is taken over the \numfoundsixtyfour{} of \numpresentsixtyfour{} searches that named the person within the limit of \numtmax{} s. First sight of the missing person takes \numseensixteen{} s on average against \nummeanrandom{} s for the unobstructed random search, because the drone does not sweep: it stops to look at the people it finds on the way, and trees hide part of the paths.
+
+\subsection{Result 4: the quadrotor, by inspection}
+
+\paragraph{Hover in wind.} In a steady hover the thrust $u_1$, tilted by $\theta$, balances weight and drag (7.36): $u_1\cos\theta = mg$ and $u_1\sin\theta = \tfrac12\rho\,C_DS\,w^2$, so
+\begin{equation}\label{eq:tilt}
+\tan\theta = \frac{\rho\,C_DS\,w^2}{2mg},
+\end{equation}
+which is $\numtiltfive^\circ$ at 5 m/s and $\numtiltten^\circ$ at 10 m/s. The simulated vehicle settles on these values (Fig.~\ref{fig:wind}a). Setting $\theta$ to the tilt limit of $30^\circ$ gives the largest airspeed it can hold, \numvtop{} m/s.
+
+\paragraph{Flight time.} At constant height a tilt $\theta$ gives the horizontal acceleration $g\tan\theta$ less drag, so the tilt limit bounds acceleration by \numamax{} m/s$^2$; the planner assumes $a = 3$ m/s$^2$, a tilt of $\numatilt^\circ$. Accelerating at $a$ to the cruise speed $v$ and braking at $a$ takes $v^2/a = \numdcruise$ m, so a hover-to-hover leg of length $D$ lasts $D/v + v/a$ when $D \ge v^2/a$ and $2\sqrt{D/a}$ otherwise, and the stopping distance is \numdstop{} m. In wind $\bar{\boldsymbol\upsilon}$ the ground speed along a leg of direction $\mathbf e$ follows from (7.16), $v_g = \bar{\boldsymbol\upsilon}\cdot\mathbf e + \sqrt{v_a^2 - \lVert\bar{\boldsymbol\upsilon}_\perp\rVert^2}$. The simulated vehicle flies a 500 m path with two turns in the time this model predicts, in wind up to 12 m/s with gusts (Fig.~\ref{fig:wind}b).
+
+\paragraph{Why position lags tilt.} The hover linearisation (7.41)--(7.42) is a chain of integrators: a body moment sets the angular acceleration, tilt sets the horizontal acceleration ($\ddot x = g\,\theta$ for small angles). A wanted change of position must therefore first become a tilt. The cascade closes the tilt loop \numwnloop{} times faster than the position loop (12 against 1.5 rad/s), which is what lets the position loop treat tilt as its input.
+
+\subsection{Result 5: the pixel budget}
+
+A frame of $N_x \times N_y$ pixels at pixel angle $\iota$ covers, at range $r$, the area $N_xN_y(\iota r)^2$ across the line of sight, and by \eqref{eq:ne} a sharp image has $\iota r = b_e/n_e$. Hence
+\begin{equation}\label{eq:budget}
+n_e^2 \times \text{area in view} \;\le\; N_xN_y\,b_e^2 ,
+\end{equation}
+with equality for a face seen front-on in a sharp frame. A \nummegapixels{} megapixel frame at 16 pixels between the eyes shows at most \numareasixteen{} m$^2$, and even at the $n_{50} = \numnfifty$ pixels where the score has lost half its resolution factor only \numareanfifty{} m$^2$, against a search area of \numsearcharea{} m$^2$. In the other direction, the wide camera at 200 m shows a person \numboxwide{} pixels tall with the eyes \numeyeswide{} pixels apart. One frame cannot both search and identify. This is why the drone carries two cameras and why looks have to be scheduled.
+
+\subsection{What the experiments add}
+
+Each condition is \numexprunsbase{} searches in the Python tier, each on its own random crowd; in a fifth of the crowds the missing person is not on the island. A search ends when one person, or ``not on the island'', reaches probability 0.99, and counts as undecided after \numtmax{} s.
+
+\paragraph{Against simpler planners.} With 16 people at midday the information planner names the missing person in \numexpnamedbase\,\% of the searches in which they are there, in a median of \numexpmedianbase{} s (Fig.~\ref{fig:search}a). Going to the nearest person first names them in \numexpnamednearest\,\% (median \numexpmediannearest{} s) and a fixed route in \numexpnamedroute\,\% (\numexpmedianroute{} s). The larger difference is in the crowds without the missing person. The information planner says so in \numexpabsentbase\,\% of them, after a median of \numexpmedianabsentbase{} s; the fixed route does in \numexpabsentroute\,\% and the nearest-person rule in \numexpabsentnearest\,\%, because neither sets out to cover the island. Predicting where a person will have walked by the time the drone arrives brings no measurable gain: without it the planner names \numexpnamednopredict\,\% in a median of \numexpmediannopredict{} s.
+
+\paragraph{Wind, visibility and light.} Taken one at a time the conditions cost little (Fig.~\ref{fig:conditions}): the median time to name the person is \numexpmedianwindten{} s in wind of 10 m/s, \numexpmedianfog{} s in visibility of 300 m and \numexpmediandusk{} s at dusk, against \numexpmedianbase{} s. Dusk with wind of 10 m/s, where the face cone of Table~\ref{tab:cone} is smallest, raises it to \numexpmedianduskwind{} s. Showing that the person is not there is more sensitive, because it needs the whole island covered and everybody on it examined: \numexpmedianabsentbase{} s in the base condition, \numexpmedianabsentfog{} s in fog and \numexpmedianabsentduskwind{} s at dusk in wind, where only \numexpabsentduskwind\,\% of these searches finish within the limit.
+
+\paragraph{Large crowds.} With 32 people the planner names the missing person in \numexpnamedthirtytwo\,\% of the searches in which they are there (median \numexpmedianthirtytwo{} s), and with 64 in \numexpnamedsixtyfour\,\% (\numexpmediansixtyfour{} s). What stops scaling is the answer ``not on the island'': within the limit it is reached in \numexpabsentthirtytwo\,\% of the crowds of 32 without the person and in \numexpabsentsixtyfour\,\% of the crowds of 64. Over all conditions a wrong person is named in \numexpwrongtotal{} of \numexprunstotal{} searches.
+
+% ---- figures ---------------------------------------------------------------------------------------------------
+\begin{figure}[p]
+\centering
+\includegraphics[width=0.5\textwidth]{figures/resolution.pdf}
+\caption{Range. Score separation $d'$ against the eye spacing in the frame, which is what range sets (top axis). Points: campaign A, mean over the people rendered, bars one standard error; crosses: renders at true ranges of 30, 60 and 120 m. Curves: \eqref{eq:dprime} with the fitted numbers.}\label{fig:resolution}
+\end{figure}
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=\textwidth]{figures/pose.pdf}
+\caption{Angle to the face and head tilt. (a) $d'$ against the yaw of the camera off the face, for five camera elevations. (b) $d'$ against elevation, for four yaws. Points: campaign A at 24 or more eye pixels; curves: $g_{\rm pose}$ of \eqref{eq:factors}.}\label{fig:pose}
+\end{figure}
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=\textwidth]{figures/fog_light.pdf}
+\caption{Visibility and light. (a) $d'$ against range in three fogs at midday. (b) $d'$ at dusk without smear, with the midday law dashed. Points: campaign A; curves: \eqref{eq:dprime}.}\label{fig:foglight}
+\end{figure}
+
+\IfFileExists{figures/smear.pdf}{
+\begin{figure}[p]
+\centering
+\includegraphics[width=\textwidth]{figures/smear.pdf}
+\caption{Robot velocity and wind. (a) $d'$ against the drone's speed across the line of sight during the exposure, at midday (1 ms) and dusk (8 ms), from three ranges. (b) $d'$ against wind for a hovering drone. Points: campaign A renders, 16 people, with the smear of \eqref{eq:ne} applied to the rendered image by the camera model and the result scored by the face network; curves: \eqref{eq:dprime}. The figure therefore tests how the score answers a smear of a given size, not the size itself. All 43 points with $d' \ge d_0$ lie within 20\,\% of the law; the fit to the whole table gives $k_b = 0.51$ against the 0.5 used.}\label{fig:smear}
+\end{figure}}{}
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=\textwidth]{figures/detection.pdf}
+\caption{The wide camera. (a) Share of people detected against their visible height in the frame: every person in every wide frame of the searches run with Unreal in the loop, and campaign B. The law \eqref{eq:pd} is drawn for a person in full view; people partly hidden by trees are detected less often than it says. (b), (c) Share detected against range in three fogs, at midday and dusk; curves for a camera 30 m up. Bars: Wilson intervals of one standard error.}\label{fig:detection}
+\end{figure}
+
+\begin{figure}[p]
+\centering
+\begin{minipage}[t]{0.44\textwidth}\centering
+\includegraphics[width=\textwidth]{figures/pixel.pdf}
+\caption{Gimbal pan and tilt. Where the centre of each fully visible person's outline falls in the rendered wide frame, relative to where the camera model (9.59)--(9.64) puts them.}\label{fig:pixel}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.52\textwidth}\centering
+\includegraphics[width=\textwidth]{figures/sight.pdf}
+\caption{Obstacles. Share of 2000 sight lines from a drone position to a face on which the Python world and the render agree, by distance and flight level.}\label{fig:sight}
+\end{minipage}
+\end{figure}
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=\textwidth]{figures/wind.pdf}
+\caption{Wind. (a) Tilt that holds a hover: \eqref{eq:tilt} and the simulated quadrotor. (b) Time to fly a 500 m path with two $60^\circ$ turns: the planner's flight-time model and the simulated quadrotor in gusts.}\label{fig:wind}
+\end{figure}
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=\textwidth]{figures/cone.pdf}
+\caption{The person's heading and speed. Information of one look, in nats, from every legal hover point at the 20 m flight level round a person of probability 0.2 walking to the right. The cone points where the person walks and moves with them.}\label{fig:cone}
+\end{figure}
+
+\IfFileExists{figures/search.pdf}{
+\begin{figure}[p]
+\centering
+\includegraphics[width=\textwidth]{figures/search.pdf}
+\caption{Time to name the missing person in the Python tier, midday, calm, clear. (a) Share of runs with the right person named by a given time, for the planner, the planner without motion prediction and the two baselines, 16 people. (b) Time against crowd size: the planner (median and quartiles) and the bound \eqref{eq:lookbound}. (c) Time to the first detection of the missing person against the random-search law (13.12) and a sweep without overlap. (d) Time against how far from the launch point the person started, with the informed drone's bound \eqref{eq:tau} for the same run.}\label{fig:search}
+\end{figure}
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=\textwidth]{figures/conditions.pdf}
+\caption{Wind, visibility and light in the search itself, 16 people, \numexprunsbase{} searches per condition in the Python tier. (a) Time to name the missing person when they are on the island. (b) Time to conclude that they are not. Dots: medians; bars: quartiles, over the searches that end right.}\label{fig:conditions}
+\end{figure}}{}
