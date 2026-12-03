@@ -124,6 +124,10 @@ def main():
     print("agreement: %.1f %% +- %.1f (95 %% interval); by set of %d: %s"
           % (100 * agree, 100 * half, N, ", ".join("%.1f" % (100 * v) for v in sets)))
     ok = agree >= 0.95
+    with open(SIM / "data" / "los_pairs.csv", "w") as f:              # one row per pair, for the report's figure
+        f.write("drone_x,drone_y,drone_z,person_x,person_y,ground_m,python_sees,unreal_sees\n")
+        for (cx, cy, z, px, py_), a, b in zip(ps, py, seen):
+            f.write("%.1f,%.1f,%.0f,%.1f,%.1f,%.1f,%d,%d\n" % (cx, cy, z, px, py_, np.hypot(px - cx, py_ - cy), a, b))
     (OUT / "verify_los.json").write_text(json.dumps({"pairs": len(ps), "agree": agree, "by_set": sets,
                                                      "unreal_visible": float(seen.mean()),
                                                      "crown_solid": W.CROWN_SOLID, "accept": bool(ok)}))
