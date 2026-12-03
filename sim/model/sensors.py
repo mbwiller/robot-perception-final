@@ -62,22 +62,33 @@ def look_geometry(cam, head_xy, facing, P):
     return np.hypot(g, dz), alpha, np.degrees(np.arctan2(dz, np.maximum(g, 1e-9))), g
 
 
-def eye_px(r, alpha_deg, v_perp, cond, P):
-    """Pixels between the eyes (5.2)."""
+def eye_px(r, v_perp, cond, P):
+    """Pixels between the eyes of a face seen face-on from range r (5.2): what the camera resolves at the head.
+    Smear during the exposure (shake of the line of sight, the person moving across it) coarsens it; smear along
+    one direction counts k_blur times as much as a pixel of the same length."""
     t_e = P.t_e(cond.light)
-    w = P.shake * (1.0 + cond.wind / 5.0)
-    iota_eff = np.sqrt(P.iota ** 2 + (w * t_e) ** 2 + (v_perp * t_e / np.maximum(r, 1e-6)) ** 2)
-    return P.b_e * np.maximum(np.cos(np.radians(alpha_deg)), 0.0) / (iota_eff * np.maximum(r, 1e-6))
+    r = np.maximum(r, 1e-6)
+    blur = np.hypot(P.shake * (1.0 + cond.wind / 5.0) * t_e, v_perp * t_e / r)
+    return P.b_e / (np.sqrt(P.iota ** 2 + (P.k_blur * blur) ** 2) * r)
+
+
+def alpha_limit(elev_deg, P):
+    """Yaw beyond which a look tells nothing [deg]: alpha_max, less when the camera is high (from above and behind
+    the ear there is no face to find)."""
+    e0, e1, a1 = P.alpha_high
+    return np.interp(elev_deg, [e0, e1], [P.alpha_max, a1])
 
 
 def d_prime(r, alpha_deg, elev_deg, speed, cond, P):
     """Score separation of a look (5.3) and the probability that a face is found at all."""
-    n_e = eye_px(r, alpha_deg, speed * np.abs(np.sin(np.radians(alpha_deg))), cond, P)
+    alpha_deg = np.abs(alpha_deg)
+    n_e = eye_px(r, speed * np.abs(np.sin(np.radians(alpha_deg))), cond, P)
     g_res = 1.0 / (1.0 + (P.n50 / np.maximum(n_e, 1e-9)) ** P.m_res)
     g_pose = np.exp(-alpha_deg ** 2 / (2.0 * P.sigma_alpha ** 2) - (elev_deg - P.eps0) ** 2 / (2.0 * P.sigma_eps ** 2))
-    g_pose = np.where(alpha_deg < P.alpha_max, g_pose, 0.0)
-    d = P.d_max * g_res * g_pose * c_rel(r, cond.visibility, P.K_s) ** P.a_f * (P.g_dusk if cond.light == "dusk" else 1.0)
-    p_face = np.clip((n_e - 3.0) / 3.0, 0.0, 1.0) * np.clip((100.0 - alpha_deg) / 40.0, 0.0, 1.0)
+    g_pose = np.where(alpha_deg < alpha_limit(elev_deg, P), g_pose, 0.0)
+    d = P.d_max * g_res * g_pose * c_rel(r, cond.visibility, P.K_s) ** P.a_f * (P.g_dusk if cond.light == "dusk" else P.g_sun)
+    p_face = (np.clip((n_e - P.pf_n[0]) / (P.pf_n[1] - P.pf_n[0]), 0.0, 1.0)
+              * np.clip((P.pf_alpha[1] - alpha_deg) / (P.pf_alpha[1] - P.pf_alpha[0]), 0.0, 1.0))
     return d, p_face
 
 

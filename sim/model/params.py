@@ -22,10 +22,12 @@ class Params:
     cruise_tilt: float = 35.0        # below the horizon while cruising [deg] (3.4)
     H_T: float = 1.7
     D_T: float = 0.3
-    # Detection law: provisional values from the Mac's own run of campaign B on 2 Dec (sim/data/mac_2dec/; 2 people,
-    # 260 rows, detector score >= 0.6). The fit gave h50 8.6 px, a_h 3.6, a_C 1.2, a_L 1.6, and 0.01 false detections
-    # per frame; rounded here to the cautious side. The first guesses were h50 25 px, a_h 2.5, a_C 1.5, a_L 0.5 and
-    # 0.02 per frame. Task M3 replaces these with the fit to the full table.
+    # Detection law: provisional values from the Mac's own runs of campaign B on 2 Dec (2 people, detector score
+    # >= 0.6). Two fits, both rough with 2 people: the first run gave h50 8.6 px, a_h 3.6, a_C 1.2, a_L 1.6 and
+    # 0.01 false detections per frame; the rerun with people at full detail (the table in sim/data/mac_2dec/,
+    # model/fit_sensors.py) h50 7.0, a_h 2.6, a_C 1.1, a_L 1.0 and 0.014. The values here are on the cautious side
+    # of both. The first guesses were h50 25 px, a_h 2.5, a_C 1.5, a_L 0.5 and 0.02 per frame. Task M3 replaces
+    # these with the fit to the full table.
     h50: float = 10.0
     a_h: float = 3.5
     a_C: float = 1.2
@@ -39,17 +41,24 @@ class Params:
     t_e_midday: float = 1e-3
     t_e_dusk: float = 8e-3
     shake: float = 0.011             # line-of-sight shake rate in calm air [rad/s], x (1 + wind / 5)
-    d_max: float = 12.4
-    mu0: float = 0.15
-    sigma0: float = 0.06
-    n50: float = 6.5
-    m_res: float = 2.7
-    sigma_alpha: float = 65.0        # [deg]
-    alpha_max: float = 90.0
-    eps0: float = 5.0
-    sigma_eps: float = 35.0
-    a_f: float = 1.0
-    g_dusk: float = 0.9
+    # Face law: provisional values from the Mac's own campaign A (sim/data/mac_2dec/, 16 people, 5,440 rows), fitted
+    # by model/fit_sensors.py on 2 Dec. Task M3 replaces them with the fit to the full table.
+    d_max: float = 12.0
+    mu0: float = 0.068
+    sigma0: float = 0.073
+    n50: float = 5.8
+    m_res: float = 2.5
+    sigma_alpha: float = 78.0        # [deg]
+    alpha_max: float = 110.0         # no look counts from further round than this [deg]: just past the 105 tested
+    alpha_high: tuple = (30.0, 60.0, 80.0)   # above 30 deg of camera elevation that limit falls, to 80 deg at 60 deg
+    eps0: float = 6.0
+    sigma_eps: float = 44.0
+    a_f: float = 0.17
+    g_dusk: float = 0.70
+    g_sun: float = 0.80              # midday, the face lit from another side than on the reference photo
+    k_blur: float = 0.5              # smear along one direction counts this much of a pixel of the same length
+    pf_n: tuple = (2.0, 4.0)         # a face starts to be found / is always found from this many eye pixels
+    pf_alpha: tuple = (100.0, 150.0) # a face is always found up to / never found beyond this yaw [deg]
     eps_out: float = 0.02            # share of looks that are garbage (5.4)
     head_yaw_sd: float = 10.0        # the head against the walking direction [deg] (4.3)
     t_look: float = 2.0              # one look, settling included [s]
@@ -66,6 +75,11 @@ class Params:
     assoc_min: float = 0.02
     track_lost: float = 6.0          # a track unseen this long goes back to the "not yet seen" maps [s]
     mix_dist: float = 3.0            # two tracked people this close can be confused: they share their weights [m]
+    # A person whose track has ended is remembered: they still exist, with what the looks at them said, somewhere
+    # the walking model can have taken them. A later detection there is probably them again. False: they are folded
+    # into the "not yet seen" maps and forgotten as soon as the drone looks at an empty place where they might be.
+    memory: bool = False             # tried 2 Dec: no shorter searches (present 200 s against 244, absent 1028 against 942)
+    exists: float = 0.95             # chance that an ended track was a person of their own (not somebody tracked twice)
     # Frames taken moments apart are not independent tries: a person hidden from the drone by something the
     # Python world does not have (it disagrees with Unreal on about 5 % of sight lines, tests/verify_los.py) stays
     # hidden for a while. So however many frames of one pass show nobody in a cell, the pass leaves at least
