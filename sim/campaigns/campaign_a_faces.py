@@ -6,26 +6,33 @@ through the camera model (sensor/camera.py) and is scored by the face network ag
     python campaigns/campaign_a_faces.py                    render and score every built person
     python campaigns/campaign_a_faces.py --people Ada,Bo    only these
     python campaigns/campaign_a_faces.py --score-only       score the renders that are already there
-    python campaigns/campaign_a_faces.py --keep-renders     do not delete the EXR renders at the end (about 3 GB)
+    python campaigns/campaign_a_faces.py --render-only      render without scoring (for a run in several sittings)
+    python campaigns/campaign_a_faces.py --delete-renders   delete the EXR renders after scoring (about 0.2 GB a person)
 
 Needs the editor open on L_Roosevelt and the face models in sensor/models/buffalo_l. Safe to stop and start again:
-renders that exist are not made twice. About 35 s of rendering and 40 s of scoring per person on the Mac.
+renders that exist are not made twice, and they are kept, so the scoring can be repeated without the editor.
+About 35 s of rendering and 40 s of scoring per person on the Mac.
 
-Renders per person (60, or 63 once the walking animation exists):
+Renders per person (74, or 77 once the walking animation exists; 562 or 565 rows of the table):
     ref      1   frontal, eye level, 3 m: the missing-person photo
-    pose    30   yaw 0, 30, 60, 75, 90, 105 deg x camera elevation 10, 20, 30, 45, 60 deg, at 20 m; each then
-                 reduced to 48, 24, 16, 12, 8, 6, 4, 3 pixels between the eyes of a face-on head
+    pose    45   yaw 0, 30, 60, 75, 90, 105, 120, 135, 150 deg x camera elevation 10, 20, 30, 45, 60 deg, at 20 m;
+                 each then reduced to 48, 24, 16, 12, 8, 6, 4, 3 pixels between the eyes of a face-on head
     spot     3   true ranges 30, 60, 120 m at full zoom, face-on, 20 deg: is it eye pixels or range that matters?
     fog     18   yaw 0, 30 deg x true range 40, 80, 160 m x visibility 10 km, 1 km, 300 m
     dusk     3   yaw 0, 30, 60 deg at 40 m in dusk light; exposure blur for wind 0, 5, 10 m/s (standing and
                  walking), noise, and ranges 40, 80, 160 m are applied to the render afterwards
     sunside  4   yaw 0, 30 deg with the face turned to the sun and away from it (the grid has the sun to one side)
     walk     3   yaw 0, 30, 60 deg in mid-stride (only when the walking animation of task J1 exists)
+Two more blocks of the table come from renders above with smear applied afterwards, no renders of their own:
+    speed        the drone moving across the line of sight during the exposure: 0, 2, 4, 8, 16 m/s on the clear
+                 fog renders (midday), 0.5, 1, 2, 4, 8 m/s on the dusk renders
+    wind         camera shake in 5 and 10 m/s wind on the clear fog renders (midday)
 
 Writes sim/data/face_scores.csv (one row per scored image) and sim/data/face_scores_full.npz (the score of every
 image against every reference). Columns of the CSV:
     person, block, yaw_deg, elev_deg, light, visibility_m, wind_m_s, walking
-    range_m          the range the image stands for at full zoom (true range, or the range a reduced image stands for)
+    v_perp_m_s       speed of the drone across the line of sight (speed block; 0 elsewhere)
+    range_m         the range the image stands for at full zoom (true range, or the range a reduced image stands for)
     pixel_urad       angle of one sensor pixel of the image as scored
     blur_urad        smear of the line of sight during the exposure
     n_e0             pixels between the eyes of a face-on head: b_e / (pixel angle x true range)
@@ -61,6 +68,10 @@ LEVELS = (48, 24, 16, 12, 8, 6, 4, 3)
 SPOT_R = (30.0, 60.0, 120.0)
 FOG_R = (40.0, 80.0, 160.0)
 DUSK_R = 40.0
+# Speed of the camera across the line of sight during a look [m/s]: extra rows (block "speed") made by the camera
+# model from the dusk renders and the clear-air fog renders, for MODEL_SPEC.md section 10 (robot velocity). The same
+# midday renders with the shake of 5 and 10 m/s wind are block "wind".
+SPEEDS = {"midday": (0.0, 2.0, 4.0, 8.0, 16.0), "dusk": (0.5, 1.0, 2.0, 4.0, 8.0)}
 DUSK_K = (1, 2, 4)                 # the dusk render stands for 40, 80, 160 m
 WALK_SPEED = 1.4
 
@@ -178,9 +189,23 @@ def variants(s):
                     blur = math.hypot(K.shake_rate(w) * te, v_perp * te / r)        # [rad] at the true range r
                     out.append((dict(tags, wind=w, walking=walking, blur_urad=1e6 * blur),
                                 {"factor": f, "blur_px": blur * k / iota}))
+            for v in SPEEDS["dusk"]:               # the drone moving across the line of sight during the exposure
+                blur = math.hypot(K.shake_rate(0.0) * te, v * te / r)
+                out.append((dict(tags, block="speed", v_perp=v, blur_urad=1e6 * blur), {"factor": f, "blur_px": blur * k / iota}))
         return out
     if block in ("spot", "fog"):
         base["range_m"] = slant
+        out = [(base, {})]
+        if block == "fog" and vis == max(K.VISIBILITY):
+            te = cam.EXPOSURE["midday"]
+            for v in SPEEDS["midday"]:
+                blur = math.hypot(K.shake_rate(0.0) * te, v * te / slant)
+                out.append((dict(base, block="speed", v_perp=v, blur_urad=1e6 * blur), {"blur_px": blur / iota}))
+            for w in K.WIND:                       # midday shake in wind (in calm air it is the speed 0 row above)
+                if w > 0.0:
+                    blur = K.shake_rate(w) * te
+                    out.append((dict(base, block="wind", wind=w, blur_urad=1e6 * blur), {"blur_px": blur / iota}))
+        return out
     return [(base, {})]
 
 
@@ -218,8 +243,9 @@ def score(people, shots, keep):
                 img = cam.develop(lin, meter="centre", light=light, rng=rng, blur_deg=float(rng.uniform(0.0, 180.0)), **dev)
                 emb, face = fid.best_face(img)
                 true_r = slant if block != "pose" else slant                   # the head really is `slant` away
-                row = {"person": safe, "block": block, "yaw_deg": yaw, "elev_deg": elev, "light": light,
+                row = {"person": safe, "block": tags.get("block", block), "yaw_deg": yaw, "elev_deg": elev, "light": light,
                        "visibility_m": vis or "", "wind_m_s": tags["wind"], "walking": tags["walking"],
+                       "v_perp_m_s": tags.get("v_perp", 0.0),
                        "range_m": round(tags["range_m"], 2), "pixel_urad": round(tags["pixel_urad"], 3),
                        "blur_urad": round(tags["blur_urad"], 2),
                        "n_e0": round(K.B_E / (1e-6 * tags["pixel_urad"] * (tags["range_m"] if block == "dusk" else true_r)), 2),
@@ -237,7 +263,7 @@ def score(people, shots, keep):
                     full.append(np.full(len(names), np.nan, np.float32))
                 rows.append(row)
         K.progress(i + 1, len(names), t0, "scored %s" % safe)
-    cols = ["person", "block", "yaw_deg", "elev_deg", "light", "visibility_m", "wind_m_s", "walking", "range_m",
+    cols = ["person", "block", "yaw_deg", "elev_deg", "light", "visibility_m", "wind_m_s", "walking", "v_perp_m_s", "range_m",
             "pixel_urad", "blur_urad", "n_e0", "c_rel", "face_found", "eye_px", "s_genuine", "s_imp_mean", "s_imp_sd",
             "s_imp_max", "n_imp", "rank1"]
     K.DATA.mkdir(parents=True, exist_ok=True)
@@ -273,7 +299,7 @@ def summary(rows, names):
             d, n = dprime([r for r in rows if r["block"] == "pose" and r["yaw_deg"] == y and r["elev_deg"] == 20 and r["n_e0"] == lv])
             cells.append("%6.1f (%2d)" % (d, n))
         print("  %3d  %s" % (y, "  ".join(cells)))
-    for block in ("spot", "fog", "dusk", "sun_to", "sun_away", "walk"):
+    for block in ("spot", "fog", "dusk", "sun_to", "sun_away", "walk", "speed", "wind"):
         sel = [r for r in rows if r["block"] == block]
         if sel:
             d, n = dprime(sel)
@@ -287,7 +313,8 @@ def main():
     ap.add_argument("--people", default="", help="comma-separated preset names (default: every built preset)")
     ap.add_argument("--score-only", action="store_true")
     ap.add_argument("--render-only", action="store_true")
-    ap.add_argument("--keep-renders", action="store_true")
+    ap.add_argument("--keep-renders", action="store_true", help="the default now; accepted so old command lines still run")
+    ap.add_argument("--delete-renders", action="store_true")
     ap.add_argument("--settle", type=float, default=5.0, help="seconds to let a person's textures arrive")
     a = ap.parse_args()
     OUT.mkdir(parents=True, exist_ok=True)
@@ -312,7 +339,7 @@ def main():
             K.progress(i + 1, len(people), t0, "%s: %d renders" % (preset, n))
         K.ue("import ue_people\nue_people.park()")
     if not a.render_only:
-        score(people, shots, a.keep_renders or a.people != "")
+        score(people, shots, not a.delete_renders)
     return 0
 
 

@@ -145,7 +145,7 @@ def fit_faces(rows, P, full=None):
     cells = defaultdict(list)
     for i, r in enumerate(rows):
         cells[(r["block"], r["yaw_deg"], r["elev_deg"], r["light"], r["visibility_m"], r["wind_m_s"], r["walking"],
-               "%.0f" % float(r["n_e0"]), "%.0f" % float(r["range_m"]))].append(i)
+               "%.0f" % float(r["n_e0"]), "%.0f" % float(r["range_m"]), r.get("v_perp_m_s", ""))].append(i)
     keys = sorted(cells)
     ix = [np.array(cells[k]) for k in keys]
     mean = lambda a: np.array([a[i].mean() for i in ix])
