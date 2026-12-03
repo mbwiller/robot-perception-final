@@ -111,11 +111,34 @@ git pull
 
 - `verify_fog.py` should print ACCEPT (the fog gives the visibility it is asked for on your machine too).
 - The `--people Ada,Bo` line is a two-minute trial. Look at a few frames in `sim\ue\renders\campaign_a\` before the full run: faces lit and sharp, nobody bald, fog frames washed out but not black.
-- Campaign A is 59 renders per person (62 once the walking animation of J1 exists): on the Mac about 50 s per person, rendering and scoring together. It writes `sim\data\face_scores.csv`. Done when its last lines say `every cell filled: yes` with at least 26 people.
+- Campaign A is 74 renders per person (77 once the walking animation of J1 exists): on the Mac about 60 s per person, rendering and scoring together. It writes `sim\data\face_scores.csv`. Done when its last lines say `every cell filled: yes` with at least 26 people.
 - Campaign B is 210 wide frames. It fetches the person detector (YOLOX-s, 36 MB) on first use, and writes `sim\data\detector_hits.csv` and `detector_frames.csv`. Done when its summary says `arc cells filled: 90 of 90`. Run it again after J1: without the walking animation people stand in the default pose in the 100 crowd frames.
 - Both can be stopped and started again; frames already rendered are kept. `--score-only` repeats the scoring without the editor.
 - The detector runs on the graphics card if `onnxruntime` can use it. If campaign B's scoring crawls (more than about 2 s per frame), `pip install onnxruntime-directml` in the venv, in place of `onnxruntime`.
 - Push the three CSV files (they are small), and send the last 30 lines each script printed.
+
+## 10. The look renderer and the closed loop (tasks J4 and J5)
+
+`git pull` first: since 2 Dec people are held at full detail wherever the editor's viewport happens to look. Before that fix, a person far from the viewport was drawn with a coarse head, which changes both campaigns. If you ran campaign A or B before pulling, run them again.
+
+```
+.venv\Scripts\python campaigns\looks.py --make-test 20
+.venv\Scripts\python campaigns\closed_loop.py --seed 1 --n 16
+```
+
+- `looks.py --make-test 20` renders 20 wide frames and about 20 zoom looks of 16 walking people and should print ACCEPT (every fully visible person within 5 px of where the model puts them). Its second-to-last lines give seconds per wide frame and per zoom frame: that is task J4. On the Mac: 0.35 s and 0.13 s.
+- `closed_loop.py` is one whole search with Unreal in the loop: the same drone, belief and planner as the Python search, but every wide frame is rendered and goes through the person detector, and every look is a rendered zoom crop scored by the face network. It prints a line per plan and per look, and at the end who it declared, the time, and how the looks scored.
+- It writes `sim\data\closed_loop\<run>.json` (small: push these) and, under `sim\ue\renders\closed_loop\<run>\`, every wide frame as a jpg, every zoom crop as a png, and `frames.jsonl` with the drone, the boxes and the tracks at every frame. Those are for the video and stay on your machine (about 0.4 GB for a 10 minute search).
+- The ten runs of J5, after J1 (walking animation) and after the full campaigns have been fitted:
+
+```
+for seeds 1 to 6:   closed_loop.py --seed N --n 29
+seeds 7, 8:         closed_loop.py --seed N --n 29 --light dusk
+seeds 9, 10:        closed_loop.py --seed N --n 29 --visibility 1000
+```
+
+  with `--present no` on seeds 6 and 10 (the two runs where the person is not on the island; those take longest).
+- On the Mac a frame takes 1.1 to 1.5 s, so a 5 minute search is about 12 minutes of computing. If yours is slower than 2 s a frame, the detector is on the CPU: see the `onnxruntime-directml` line in section 9.
 
 ## Using Claude Code
 

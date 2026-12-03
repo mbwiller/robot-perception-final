@@ -423,12 +423,61 @@ Each of these is in the code now. Say no to any and it comes out.
 1. **Wind direction.** Section 2 says the wind is from the south-west, across the island. South-west is along the island, not across it. The code blows the wind across (toward model −y). Which is wanted?
 2. **Fog brightness.** The engine was adding sky light to the fog, so the fog came out 0.9 times as bright as the ground instead of $K_s$ = 6.7 times. Fixed in `ue_env.set_visibility`; `tests/verify_fog.py` measures visibility within 9% of what is asked and $K_s$ between 5.8 and 6.6.
 3. **Camera model.** Unreal renders linear light; exposure, motion blur, resolution and sensor noise are applied in Python (`sensor/camera.py`), so one render serves every wind level and resolution.
-4. **Campaign A** has four more renders per person (facing the sun, and facing away from it): 59 per person, 62 with the walking pose.
-5. **Detector.** YOLOX-s on 320 px tiles of the wide frame, each enlarged 2 times. From the Mac's own campaign B (`sim/data/mac_2dec/`; 2 people, 260 rows, score at least 0.6): $h_{50}$ 8.6 px, $a_h$ 3.6, $a_C$ 1.2, $a_L$ 1.6, and 0.01 false detections per frame. The code uses $h_{50}$ = 10 px, $a_h$ = 3.5, $a_C$ = 1.2, $a_L$ = 1.5, 0.01 per frame until task M3 fits the full table. The first guesses (25 px, 0.02 per frame) were far too cautious: detection range is about 200 m, not 95 m.
-6. **Tracks (4.3, 7).** A tracked person is filtered on the path network itself (place, direction, speed: one Markov chain per person), not with a planar Kalman filter. A track lives only while the person is being watched; 6 s after the last detection its probability goes back into the "not yet seen" maps $u$ and $\lambda$, and a later detection there gets weight by item 3 of section 7. Longer-lived tracks latched onto other people and caused wrong "not on the island" verdicts. Two tracked people who pass within 3 m share their weights.
+4. **Campaign A** has four more renders per person (facing the sun, and facing away from it) and, since item 13, yaw 120, 135 and 150°: 74 per person, 77 with the walking pose.
+5. **Detector.** YOLOX-s on 320 px tiles of the wide frame, each enlarged 2 times. From the Mac's own campaign B (2 people, score at least 0.6): $h_{50}$ 8.6 px, $a_h$ 3.6, $a_C$ 1.2, $a_L$ 1.6, and 0.01 false detections per frame; the rerun with people at full detail (item 15; the table in `sim/data/mac_2dec/`) gives 7.0 px, 2.6, 1.1, 1.0 and 0.014. Two people make a rough fit either way. The code uses $h_{50}$ = 10 px, $a_h$ = 3.5, $a_C$ = 1.2, $a_L$ = 1.5, 0.01 per frame until task M3 fits the full table. The first guesses (25 px, 0.02 per frame) were far too cautious: detection range is about 200 m, not 95 m. The first search with Unreal in the loop (item 17) is a much larger check than the two-person table, 4,715 person-frames with 16 people: the numbers in the code predict it well for people in full view (see there).
+6. **Tracks (4.3, 7).** A tracked person is filtered on the path network itself (place, direction, speed: one Markov chain per person), not with a planar Kalman filter. A track lives only while the person is being watched; 6 s after the last detection its probability goes back into the "not yet seen" maps $u$ and $\lambda$, and a later detection there gets weight by item 3 of section 7. Longer-lived tracks latched onto other people and caused wrong "not on the island" verdicts. Two tracked people who pass within 3 m share their weights. Tried and left switched off (`Params.memory`): remembering each person whose track has ended as a person of their own, so that a later detection near where they can have walked is probably them again. Over 50 crowds it gave no clear gain: median 200 s against 244 s with the person there, 1,028 s against 942 s to say "not on the island", 98% right against 100%.
 7. **A look needs a wide-frame detection to aim by.** The planner multiplies a look's value by the probability of that detection, and the drone skips a look if the person has turned away by the time it arrives. On the way to a look the gimbal follows the person.
 8. **Frames moments apart are not independent.** One pass over a cell leaves at least 5% of the probability that someone unseen is there, however many frames it took; passes more than about 10 s apart count separately. Without this the belief became sure too fast and the missing person, once missed, was written off.
 9. **Keep-out (5.5).** The 30 m applies to where the drone hovers and looks from, not to flying past overhead.
 10. **Run limit** 30 minutes (was 15); crowd files last 31 minutes. Saying "not on the island" takes 14 to 25 minutes with 16 people.
 11. **Line of sight.** Tree trunks added to the Python world; crowns block as ellipsoids at 0.90 of the drawn size. Agreement with Unreal 95.1% over 2,000 pairs.
 12. **For every script that renders:** after moving people or changing the lighting, the picture must be taken in a later editor call. Parts of a MetaHuman and the sky light only follow at the editor's next tick.
+13. **The face law (5.2, 5.3) has a different form.** The Mac's own campaign A (16 people, 7,600 scored images, `sim/data/mac_2dec/`) contradicts the form above in two ways.
+    - Identity survives past profile. Measured separation at 20° camera elevation and 24 or more eye pixels: 11.3 face-on, 10.2 at 30° yaw, 8.5 at 60°, 7.7 at 75°, 6.4 at 90°, 4.2 at 105°, 1.6 at 120°, 0.2 at 135°; at 150° no face is found. The form above says zero from 90°.
+    - Resolution acts through the size of the head in the frame, not through the eye spacing shrunk by $\cos\alpha$. At 90° yaw the separation still rises with resolution the way it does face-on.
+
+    The law in the code is now
+    $$n_e = \frac{b_e}{\iota_{\rm eff}\,r},\qquad \iota_{\rm eff}^2 = \iota^2 + k_b^2\Big[(\omega_j t_e)^2 + \Big(\frac{v_\perp t_e}{r}\Big)^2\Big],\qquad d' = d'_{\max}\,g_{\rm res}(n_e)\,g_{\rm pose}(\alpha,\varepsilon)\,C_{\rm rel}^{a_f}\,g_{\rm light}$$
+    with $g_{\rm res}$ and the Gaussian $g_{\rm pose}$ as before, and $g_{\rm pose} = 0$ beyond a yaw limit of 110° (between the 105° and 120° tested) that comes down linearly to 80° as the camera elevation goes from 30° to 60°: from above and behind the ear there is no face to find. $n_e$ is now the eye spacing in pixels as seen face-on. Smear along one direction counts $k_b$ times as much as a pixel of the same length.
+
+    | Parameter | Was | Fitted to the Mac's table |
+    | --- | --- | --- |
+    | $\mu_0$, $\sigma_0$ | 0.15, 0.06 | 0.068, 0.073 |
+    | $d'_{\max}$ | 12.4 | 12.0 |
+    | $n_{50}$, $m$ | 6.5 px, 2.7 | 5.8 px, 2.5 |
+    | $\sigma_\alpha$ | 65° | 78° |
+    | $\varepsilon_0$, $\sigma_\varepsilon$ | 5°, 35° | 6°, 44° |
+    | $a_f$ | 1 | 0.17 (faces lose little to fog) |
+    | $g_{\rm light}$ at dusk | 0.9 | 0.70 |
+    | $g_{\rm light}$ at midday, the sun on another side of the face than on the reference photo | 1 | 0.80 |
+    | $k_b$ | 1 (implied) | 0.5 |
+    | Face found, $P_F$ | 1 from 6 px and to 60°, 0 by 3 px or 100° | 1 from 4 px and to 100°, 0 by 2 px or 150° |
+
+    The fitted law is within 20% of the measured separation in 99% of the 221 grid cells where the separation is 3 or more (the cells where a look is worth taking); the old form reaches 71% at best. `python model/fit_sensors.py --tables data/mac_2dec` prints this. Light: the reference photo and most of the campaign have the sun 65° to one side of the face. Turned straight to the sun or straight away from it the same face scores 20% lower (9.2 and 8.5 against 11.5), and so did the missing person in the first search with Unreal in the loop (item 17). A search meets every sun direction, so at midday the law takes $g_{\rm light}$ = 0.80; the campaign's own renders, lit as the photo is, are fitted with 1. What it does not capture: single looks scatter 1.2 times as widely about the law as strangers' scores do (the model takes equal spread), and between 110° and 135° a face is often still found and carries a little identity (separation 1.6 at 120°) where the law says none.
+    The cone of section 5.5 keeps its shape for the math of section 10: along a ray from the face the pose factor is constant and the resolution and fog factors fall with range, so the cone is still star-shaped with a closed-form reach. It is wider than the proposal's: it reaches round to 110°.
+14. **Score scale.** $\mu_0$ = 0.068 and $\sigma_0$ = 0.073 are the mean and spread of strangers' scores over all of campaign A. The earlier 0.15 and 0.06 were reference photo against reference photo, which is a better image than any look. Strangers' mean score moves with image quality (0.15 face-on at high resolution, 0.05 at 90° yaw, 0.01 at 3 eye pixels), so a stranger's $z$ is centred between −0.8 and +1.1 rather than at 0. Single looks at the right person scatter 1.2 times as widely as the model's unit spread. Checked on every scored image against every reference photo, where the law says 3 or more: a look at the right person multiplies the odds by more than 100 in 82% of looks and by less than 1 in 3.3%; a look at a stranger multiplies them by less than 0.01 in 91% and by more than 100 in 0.007% (4 of 54,300).
+15. **People are drawn at full detail everywhere.** Left to itself a MetaHuman takes its level of detail from its size in the editor's viewport, not in the camera taking the picture: far from the viewport, a zoom frame showed a bald, coarse head. `ue_people.spawn` now holds every person at the finest level. Campaign A was not affected (each person stood in front of the viewport); campaign B and every look were.
+16. **Unreal in the loop (section 9), as built in `campaigns/closed_loop.py`.**
+    - A box counts as a detection from score 0.6. Its place on the ground is the middle of the box projected to 0.85 m above the ground, not the foot of the box (section 4.3): measured against the true positions that is closer (median error 0.16 m against 0.31 m).
+    - A look aims at where the latest wide frame detected the person, when that is at most a second old; otherwise at the track's estimate.
+    - The zoom crop is a 0.6 m window round the head at the camera's own pixel angle, capped at 1024 px, as in campaign A. Unreal says whether a head is inside the zoom view; the crop is taken round the head nearest the aim point.
+    - Wide frames are smeared by the shake of the line of sight and by the drone's own motion over the exposure (up to about 3 px at dusk at full speed).
+    - The person declared is the one the last look at that track was really at.
+17. **What the first search with Unreal in the loop showed** (crowd 1, 16 people, midday, clear; `sim/data/closed_loop/`). The right person was declared after 649 s and 45 looks. The same crowd in the Python tier, ten draws of the sensors: right every time, 212 to 594 s, median 433 s.
+    - *Detection law.* Per person inside the wide frame, the law's probability against what the detector did:
+
+      | People, by what the Python world says of the view | Person-frames | Detected | Law |
+      | --- | --- | --- | --- |
+      | hidden | 1,653 | 0.01 | 0 |
+      | in full view, box 9 to 12 px (about 245 m) | 147 | 0.32 | 0.30 |
+      | in full view, box 12 to 16 px (175 m) | 165 | 0.76 | 0.76 |
+      | in full view, box 16 to 22 px (130 m) | 581 | 0.90 | 0.96 |
+      | in full view, box over 22 px (under 100 m) | 1,576 | 0.96 | 1.00 |
+      | more than half but not all in view | 248 | 0.29 | 0.65 |
+      | less than half in view | 256 | 0.10 | 0.13 |
+
+      Two things the law lacks: a ceiling of about 0.97 for people in plain view, and people at the edge of a tree crown, whom the Python world calls mostly visible and the detector finds half as often as the law says (5% of person-frames).
+    - *False detections* came at 0.05 per frame, not 0.01: 62 boxes on tree trunks and their shadows, each for a few frames in a row, all with scores between 0.60 and 0.84 (people: median 0.84). Counting boxes only from score 0.70 would leave 0.02 per frame and keep 93% of the detections of people; from 0.75, 0.004 and 86%. The threshold stays at 0.6 until task M3 fits campaign B.
+    - *Face scores.* Strangers: z = −0.7 on average over 31 looks (the law says 0). The missing person: 6.2 to 6.5 in five looks at 124 to 151 m, where the law said 8.4 to 10.3. The cause is the light: the reference photo and most of campaign A have the sun 65° to one side of the face, and a search meets every sun direction. Campaign A's eight sun renders per person say the same (item 13), so the law now has $g_{\rm light}$ = 0.80 at midday for a face lit from another side than on the photo.
+    - *Looks.* A head was inside the zoom view in 42 of 45 looks and a face was found in 36. In most of the others leaves hid the head: the Python world's ellipsoid crowns are not the leaves Unreal draws.
+
