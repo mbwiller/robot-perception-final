@@ -26,6 +26,7 @@ UPSCALE = 2.0            # each tile is enlarged by this before the network sees
 OVERLAP = 96             # tile overlap in frame pixels: more than the tallest person the wide camera sees
 SCORE = 0.30             # objectness x class score to count as a detection
 NMS_IOU = 0.45
+CONTAINED = 0.6          # a box with this share of itself inside a stronger box (or the reverse) is the same person
 
 
 def ensure_model():
@@ -110,7 +111,20 @@ class PersonDetector:
         idx = cv2.dnn.NMSBoxes([[float(b[0]), float(b[1]), float(b[2] - b[0]), float(b[3] - b[1])] for b in boxes],
                                scores.tolist(), self.score, NMS_IOU)
         idx = sorted(np.asarray(idx).reshape(-1).tolist(), key=lambda i: -scores[i])
-        return [{"box": tuple(float(v) for v in boxes[i]), "score": float(scores[i])} for i in idx]
+        # The network often puts a second box on half of a person, inside the box on the whole person. The two overlap
+        # by less than NMS_IOU, so the usual test keeps both and one person would count as two. In the searches with
+        # Unreal in the loop of 2 Dec such pairs have a contained share of 0.9 and more; boxes on two people, 0.53 at most.
+        keep = []
+        for i in idx:
+            if all(contained(boxes[i], boxes[j]) < CONTAINED for j in keep):
+                keep.append(i)
+        return [{"box": tuple(float(v) for v in boxes[i]), "score": float(scores[i])} for i in keep]
+
+
+def contained(a, b):
+    """The share of the smaller of two boxes that lies inside the other."""
+    inter = max(0.0, min(a[2], b[2]) - max(a[0], b[0])) * max(0.0, min(a[3], b[3]) - max(a[1], b[1]))
+    return inter / (min((a[2] - a[0]) * (a[3] - a[1]), (b[2] - b[0]) * (b[3] - b[1])) + 1e-9)
 
 
 def iou(a, b):

@@ -117,12 +117,18 @@ git pull
 - If the editor runs out of video memory with all people in the level, do it in sittings: `campaign_a_faces.py --people Ada,Aera,Aoi,Asha,Bo --render-only` for five or so people at a time, with a fresh editor in between, then one `campaign_a_faces.py --score-only` at the end, which scores every person whose renders are on disk. A sitting that dies is simply run again; renders that exist are skipped.
 - Campaign B is 210 wide frames. It fetches the person detector (YOLOX-s, 36 MB) on first use, and writes `sim\data\detector_hits.csv` and `detector_frames.csv`. Done when its summary says `arc cells filled: 90 of 90`. Run it again after J1: without the walking animation people stand in the default pose in the 100 crowd frames.
 - Both can be stopped and started again; frames already rendered are kept. `--score-only` repeats the scoring without the editor.
+- Campaign B keeps its renders too since 3 Dec (about 4 GB in `sim\ue\renders\campaign_b\`); before that a full run deleted them at the end. Delete the folder by hand once the table is final.
+- Since 3 Dec the person detector drops a second box on the same person (see section 10). In campaign B this changes only the count of boxes per frame, not who is detected: on the Mac all 285 rows of `detector_hits.csv` stay as they were. A campaign B made before that pull does not have to be done again.
 - The detector runs on the graphics card if `onnxruntime` can use it. If campaign B's scoring crawls (more than about 2 s per frame), `pip install onnxruntime-directml` in the venv, in place of `onnxruntime`.
 - Push the three CSV files (they are small), and send the last 30 lines each script printed.
 
 ## 10. The look renderer and the closed loop (tasks J4 and J5)
 
 `git pull` first: since 2 Dec people are held at full detail wherever the editor's viewport happens to look. Before that fix, a person far from the viewport was drawn with a coarse head, which changes both campaigns. If you ran campaign A or B before pulling, run them again.
+
+`git pull` again before any closed-loop run: since 3 Dec the person detector keeps one box per person. Before, it put a second box on half of a person, inside the box on the whole person, in about one wide frame in eight. The search took the second box for another person, started a track for it, and lost time on tracks that led nowhere: on the Mac two searches took 649 s and 1218 s where the Python tier takes about 450 s and 300 s on the same crowds; repeated after the fix they took 254 s and 359 s. A closed-loop run made before this pull is to be run again.
+
+A closed-loop run cannot be resumed. If the editor dies, the run starts over, so open a fresh editor for each run of J5.
 
 ```
 .venv\Scripts\python campaigns\looks.py --make-test 20

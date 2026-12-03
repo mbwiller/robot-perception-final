@@ -3,7 +3,8 @@
     python campaigns/campaign_b_detector.py                    render and score with every built person
     python campaigns/campaign_b_detector.py --people Ada,Bo    only these
     python campaigns/campaign_b_detector.py --score-only       run the detector on the frames already rendered
-    python campaigns/campaign_b_detector.py --keep-renders     do not delete the frames at the end (about 4 GB)
+    python campaigns/campaign_b_detector.py --delete-renders   delete the frames at the end (kept by default, about 4 GB,
+                                                               so that the scoring can be repeated without the editor)
 
 Needs the editor open on L_Roosevelt. The detector model is fetched on first use (36 MB). Safe to stop and start
 again: frames that exist are not rendered twice.
@@ -358,7 +359,8 @@ def main():
     ap.add_argument("--people", default="", help="comma-separated preset names (default: every built preset)")
     ap.add_argument("--score-only", action="store_true")
     ap.add_argument("--render-only", action="store_true")
-    ap.add_argument("--keep-renders", action="store_true")
+    ap.add_argument("--keep-renders", action="store_true", help="the default now; accepted so old command lines still run")
+    ap.add_argument("--delete-renders", action="store_true")
     ap.add_argument("--settle", type=float, default=2.0, help="seconds to let each person's textures arrive")
     a = ap.parse_args()
     OUT.mkdir(parents=True, exist_ok=True)
@@ -382,7 +384,7 @@ def main():
             K.focus(label, a.settle)
         render(frames, people)
     if not a.render_only:
-        score(frames, people, w, a.keep_renders or a.people != "")
+        score(frames, people, w, not a.delete_renders)
     return 0
 
 
