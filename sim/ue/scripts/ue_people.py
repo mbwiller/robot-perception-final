@@ -191,14 +191,14 @@ def spawn_set(names, clear=True):
     return out
 
 
-def place(lab, x_m, y_m, heading_deg, t=None):
-    """Move a person to a model-frame point, facing heading_deg (0 = +x, 90 = +y). t: time along their walk, for the
-    pose of the walk cycle when the walking animation exists (see pose)."""
+def place(lab, x_m, y_m, heading_deg, t=None, speed=None):
+    """Move a person to a model-frame point, facing heading_deg (0 = +x, 90 = +y). t: time along their walk, and
+    speed: how fast they walk [m/s], for the pose of the walk cycle when the walking animation exists (see pose)."""
     a = lab if not isinstance(lab, str) else find(lab)
     a.set_actor_location_and_rotation(unreal.Vector(100.0 * x_m, -100.0 * y_m, 0.0),
                                       unreal.Rotator(0.0, 0.0, ue_yaw_for_heading(heading_deg)), False, True)
     if t is not None:
-        pose(a, t)
+        pose(a, t, speed)
     return a
 
 
@@ -208,28 +208,41 @@ def park(labels=None):
             place(a, PARK[0] + 2.0 * i, PARK[1], 0.0)
 
 
-WALK_ANIM = "/Game/Roosevelt/Handmade/A_Walk"       # task J1: one walk cycle for the MetaHuman body
-WALK_STRIDE_SPEED = 2.06                            # ground speed the cycle was made for [m/s]: measured 3 Dec as
-                                                    # the speed at which the planted foot stays put on the ground
+WALK_ANIM = "/Game/Roosevelt/Handmade/A_Walk"       # task J1: one walk cycle for the MetaHuman body (Epic's
+#                                                     AS_MH_Neutral_Walk_Loop_F: 4 s, four strides, in place)
+WALK_STRIDE = 2.21          # ground speed the cycle is made for, per metre of hip height [1/s]. The cycle's stride
+#                             grows with the legs it is played on: 1.80 m/s on Grace (hips at 0.83 m), 2.06 m/s on
+#                             Ada (0.94 m), 2.26 m/s on Bruce (1.00 m). Measured as the speed that keeps planted
+#                             feet still (tests/verify_walk.py)
 
 
 def has_walk():
     return eal.does_asset_exist(WALK_ANIM)
 
 
-def pose(actor, t, speed=WALK_STRIDE_SPEED):
-    """Put the body in the pose of the walk cycle at time t (seconds along the walk), scaled so that the feet keep
-    pace with `speed`. Does nothing, and returns False, until the walking animation exists (task J1).
-    The new pose shows from the editor's next tick (UE 5.8's Python has no way to update the bones at once), so pose
-    in one editor call and take the picture in the next, as for place()."""
+def pose(actor, t, speed=None):
+    """Put the body in the pose of the walk cycle at time t (seconds along the walk), played at the rate that makes
+    the feet keep pace with `speed` [m/s] on this person's legs (speed None: the cycle at its own rate). Does
+    nothing, and returns False, until the walking animation exists (task J1).
+
+    Like a move, the pose shows at the editor's next tick, not in this call: pose in one editor call and take the
+    picture in the next. The face is a mesh of its own that copies the body's pose in its animation blueprint, which
+    the editor only runs when told to; without that the head stays where the default pose has it."""
     if not has_walk():
         return False
     anim = unreal.load_asset(WALK_ANIM)
     length = anim.get_play_length()
     for c in actor.get_components_by_class(unreal.SkeletalMeshComponent):
-        if c.get_name() == "Body":
-            c.set_animation_mode(unreal.AnimationMode.ANIMATION_SINGLE_NODE)
-            c.set_animation(anim)
-            c.set_position((t * speed / WALK_STRIDE_SPEED) % length, False)
+        if c.get_name() == "Face":
             c.set_update_animation_in_editor(True)
+        if c.get_name() == "Body":
+            c.set_update_animation_in_editor(True)
+            if c.get_animation_mode() != unreal.AnimationMode.ANIMATION_SINGLE_NODE:
+                c.set_animation_mode(unreal.AnimationMode.ANIMATION_SINGLE_NODE)
+                c.set_animation(anim)
+            rate = 1.0
+            if speed is not None:
+                hip_m = c.get_ref_pose_position(c.get_bone_index("pelvis")).z / 100.0
+                rate = speed / (WALK_STRIDE * hip_m)
+            c.set_position((t * rate) % length, False)
     return True

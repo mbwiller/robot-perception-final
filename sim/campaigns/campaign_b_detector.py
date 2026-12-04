@@ -160,7 +160,8 @@ def build_plan(people, rng):
                 look = (c[0] + R * math.cos(a), c[1] + R * math.sin(a), 0.9)
                 for V in K.VISIBILITY:
                     frames.append({"name": "arc_%s_z%02d_r%03d_v%05d" % (light, z, R, V), "block": "arc", "light": light,
-                                   "vis": V, "cam": c, "look": look, "placed": placed, "layout": "z%02d_r%03d" % (z, R)})
+                                   "vis": V, "cam": c, "look": look, "placed": placed, "layout": "z%02d_r%03d" % (z, R),
+                                   "stride": [(0.37 * q[0], None) for q in placed]})
     presets = [p for p, _ in people]
     crowd = C.make_crowd(PathNet(w), SEED, n, presets=presets, present=True)
     order = {p: i for i, p in enumerate(presets)}
@@ -171,7 +172,8 @@ def build_plan(people, rng):
         placed = [(order[crowd["people"][i]["preset"]], float(xy[i, 0]), float(xy[i, 1]), float(np.degrees(hd[i])))
                   for i in range(walk.n)]
         frames.append({"name": "walk_%03d" % k, "block": "walk", "light": "midday", "vis": K.VISIBILITY[0], "cam": v["cam"],
-                       "look": v["look"], "placed": placed, "layout": "walk_%03d" % k, "t": v["t"]})
+                       "look": v["look"], "placed": placed, "layout": "walk_%03d" % k, "t": v["t"],
+                       "stride": [(v["t"], float(crowd["people"][i]["speed"])) for i in range(walk.n)]})
     for k, v in enumerate(views[N_WALK:]):
         frames.append({"name": "empty_%03d" % k, "block": "empty", "light": LIGHTS[k % 2], "vis": K.VISIBILITY[0],
                        "cam": v["cam"], "look": v["look"], "placed": [], "layout": "empty_%03d" % k})
@@ -190,13 +192,15 @@ def render(frames, people):
         if f["layout"] != last:
             # People are moved in an editor call of their own, before the one that takes the pictures: parts of a
             # MetaHuman only follow the actor at the editor's next tick, and a picture taken in the same call shows
-            # them where the person stood before.
+            # them where the person stood before. Everybody is in a pose of the walk cycle (once task J1's animation
+            # exists): in the crowd frames where their walk has them at that time, at their own speed; on the arcs
+            # at a point of the cycle fixed for each person, so that a layout looks the same whenever it is rendered.
             K.ue(K.PRELUDE + """
 labels = %r
 ue_people.park()
-for i, x, y, hd in %r:
-    ue_people.place(labels[i], x, y, hd, t=%r)
-""" % (labels, f["placed"], f.get("t")))
+for (i, x, y, hd), (t, v) in zip(%r, %r):
+    ue_people.place(labels[i], x, y, hd, t=t, speed=v)
+""" % (labels, f["placed"], f.get("stride") or [(None, None)] * len(f["placed"])))
             time.sleep(0.3)
         code = K.PRELUDE + """
 c = ue_env.set_visibility(%(vis)r)

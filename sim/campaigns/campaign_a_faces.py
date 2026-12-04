@@ -74,6 +74,7 @@ DUSK_R = 40.0
 SPEEDS = {"midday": (0.0, 2.0, 4.0, 8.0, 16.0), "dusk": (0.5, 1.0, 2.0, 4.0, 8.0)}
 DUSK_K = (1, 2, 4)                 # the dusk render stands for 40, 80, 160 m
 WALK_SPEED = 1.4
+MID_STRIDE = 0.25                  # time into the walk cycle of the "walk" renders [s]: one foot passing the other
 
 
 def camera_at(head, heading_deg, yaw_deg, elev_deg, slant):
@@ -134,31 +135,30 @@ def render_person(label, safe, shots, settle):
     todo = [s for s in shots if not (OUT / ("%s_%s.exr" % (safe, s[0]))).exists()]
     if not todo:
         return 0
-    for hd in sorted({s[4] for s in todo}, key=lambda h: h != HEADING):
-        K.ue("import ue_people\nue_people.park(); ue_people.place(%r, %r, %r, %r, t=%r)"
-             % (label, STAGE[0], STAGE[1], hd, 0.0))
+    # The person stands in the default pose for every block but "walk". Those renders come last, after the walk
+    # cycle has been set in an editor call of its own: a pose, like a move, only shows at the editor's next tick.
+    groups = [(False, hd) for hd in sorted({s[4] for s in todo if s[1] != "walk"}, key=lambda h: h != HEADING)]
+    groups += [(True, hd) for hd in sorted({s[4] for s in todo if s[1] == "walk"})]
+    for walking, hd in groups:
+        part = [s for s in todo if s[4] == hd and (s[1] == "walk") == walking]
+        K.ue("import ue_people\nue_people.park(); a = ue_people.place(%r, %r, %r, %r)\nif %r:\n    ue_people.pose(a, %r)"
+             % (label, STAGE[0], STAGE[1], hd, walking, MID_STRIDE))
         K.focus(label, settle)
-        for light, vis in sorted({(s[2], s[3]) for s in todo if s[4] == hd}, key=lambda c: (c[0] != "midday", -(c[1] or 1e9))):
-            batch = [s for s in todo if s[4] == hd and (s[2], s[3]) == (light, vis)]
+        for light, vis in sorted({(s[2], s[3]) for s in part}, key=lambda c: (c[0] != "midday", -(c[1] or 1e9))):
+            batch = [s for s in part if (s[2], s[3]) == (light, vis)]
             K.set_light(light)
             code = K.PRELUDE + """
 c = ue_env.set_visibility(%(vis)r)
 a = ue_people.find(%(label)r)
-walk = [n for n in %(names)r if n.startswith('walk')]
 h = ue_people.head_position_m(a)
 ue_capture._flush(ue_capture.capture_actor().capture_component2d)
 for name, hd, yaw, elev, slant, fov, px in %(batch)r:
-    if name.startswith('walk'):
-        ue_people.pose(a, 0.25 * 1.0)
-        ue_capture._flush(ue_capture.capture_actor().capture_component2d)
-        h = ue_people.head_position_m(a)
     b, e = math.radians(hd + yaw), math.radians(elev)
     cam = (h[0] + slant * math.cos(e) * math.cos(b), h[1] + slant * math.cos(e) * math.sin(b), h[2] + slant * math.sin(e))
     ue_shots.shot(%(safe)r + '_' + name, cam, h, fov, (px, px), channel='lin', folder=%(folder)r)
 ue_env.set_fog(0.0)
 print('META ' + json.dumps({'head': h, 'cond': c}))
-""" % {"vis": vis, "label": label, "safe": safe, "folder": FOLDER,
-                "names": [s[0] for s in batch], "batch": [(s[0], s[4], s[5], s[6], s[7], s[8], s[9]) for s in batch]}
+""" % {"vis": vis, "label": label, "safe": safe, "folder": FOLDER, "batch": [(s[0], s[4], s[5], s[6], s[7], s[8], s[9]) for s in batch]}
             K.ue(code)
     K.set_light("midday")
     return len(todo)

@@ -1,0 +1,979 @@
+{
+ "run": "n16_s0001_present_midday_w0_v10000_info_walk",
+ "result": {
+  "outcome": "right",
+  "declared": 11,
+  "target": 11,
+  "time": 224.0,
+  "looks": 17,
+  "no_face": 2,
+  "tracks": 43,
+  "plans": 75,
+  "path_m": 1111.677046849993,
+  "pi0": 0.004431891056260276,
+  "n": 16,
+  "seed": 1,
+  "t_seen": 10.0,
+  "t_look": 211.0,
+  "looks_target": 5,
+  "people_looked": 12,
+  "start_dist": 78.9
+ },
+ "conditions": {
+  "light": "midday",
+  "wind": 0.0,
+  "visibility": 10000.0,
+  "mode": "info"
+ },
+ "reference": "Asha",
+ "wall_s": 665.9,
+ "seconds_per_wide_frame": {
+  "render": 0.541,
+  "develop_and_detect": 0.821,
+  "all": 1.486
+ },
+ "seconds_per_zoom_frame": 0.337,
+ "detection_position_error_m": {
+  "centre": {
+   "n": 546,
+   "median": 0.17,
+   "p90": 0.45
+  },
+  "foot": {
+   "n": 546,
+   "median": 0.32,
+   "p90": 0.54
+  }
+ },
+ "looks": [
+  {
+   "t": 36.0,
+   "track": 11,
+   "person": 7,
+   "pos": [
+    -173.49,
+    4.15,
+    20.0
+   ],
+   "at": [
+    -145.1,
+    39.7
+   ],
+   "d_model": 7.44,
+   "z": -1.26,
+   "ratio": 0.004131,
+   "weight_before": 0.0285,
+   "weight_after": 0.0001212,
+   "note": "person 7, 49 m, face 62 deg off (track said 46), similarity -0.024, eyes 52 px",
+   "file": "z00072_t11.png",
+   "head_in_view": true,
+   "range_m": 49.1,
+   "face_off_deg": 62.4,
+   "px": 1022,
+   "d_model_true_geometry": 6.37,
+   "similarity": -0.0242,
+   "eye_px": 52.1,
+   "kind": "look"
+  },
+  {
+   "t": 58.5,
+   "track": 16,
+   "person": 1,
+   "pos": [
+    -195.96,
+    -73.33,
+    20.0
+   ],
+   "at": [
+    -294.0,
+    -86.3
+   ],
+   "d_model": 9.08,
+   "z": 2.14,
+   "ratio": 0.01816,
+   "weight_before": 0.03034,
+   "weight_after": 0.0005678,
+   "note": "person 1, 100 m, face 7 deg off (track said 7), similarity 0.224, eyes 58 px",
+   "file": "z00117_t16.png",
+   "head_in_view": true,
+   "range_m": 100.5,
+   "face_off_deg": 6.7,
+   "px": 499,
+   "d_model_true_geometry": 9.09,
+   "similarity": 0.2243,
+   "eye_px": 58.1,
+   "kind": "look"
+  },
+  {
+   "t": 64.0,
+   "track": 15,
+   "person": 6,
+   "pos": [
+    -195.96,
+    -73.33,
+    20.0
+   ],
+   "at": [
+    -233.3,
+    -88.8
+   ],
+   "d_model": 8.09,
+   "z": -0.88,
+   "ratio": 0.002747,
+   "weight_before": 0.03224,
+   "weight_after": 9.15e-05,
+   "note": "person 6, 44 m, face 25 deg off (track said 26), similarity 0.004, eyes 104 px",
+   "file": "z00128_t15.png",
+   "head_in_view": true,
+   "range_m": 44.3,
+   "face_off_deg": 25.0,
+   "px": 1024,
+   "d_model_true_geometry": 8.18,
+   "similarity": 0.0036,
+   "eye_px": 104.0,
+   "kind": "look"
+  },
+  {
+   "t": 98.5,
+   "track": 26,
+   "person": 2,
+   "pos": [
+    -49.61,
+    -122.88,
+    20.0
+   ],
+   "at": [
+    62.5,
+    -127.3
+   ],
+   "d_model": 9.07,
+   "z": -0.27,
+   "ratio": 0.001935,
+   "weight_before": 0.06152,
+   "weight_after": 0.0001268,
+   "note": "person 2, 114 m, face 4 deg off (track said 4), similarity 0.048, eyes 46 px",
+   "file": "z00197_t26.png",
+   "head_in_view": true,
+   "range_m": 114.1,
+   "face_off_deg": 4.4,
+   "px": 440,
+   "d_model_true_geometry": 9.07,
+   "similarity": 0.048,
+   "eye_px": 45.5,
+   "kind": "look"
+  },
+  {
+   "t": 104.0,
+   "track": 25,
+   "person": 10,
+   "pos": [
+    -49.61,
+    -122.88,
+    20.0
+   ],
+   "at": [
+    69.6,
+    -128.0
+   ],
+   "d_model": 9.05,
+   "z": 2.64,
+   "ratio": 0.05739,
+   "weight_before": 0.03708,
+   "weight_after": 0.002205,
+   "note": "person 10, 120 m, face 4 deg off (track said 4), similarity 0.261, eyes 51 px",
+   "file": "z00208_t25.png",
+   "head_in_view": true,
+   "range_m": 120.1,
+   "face_off_deg": 4.2,
+   "px": 417,
+   "d_model_true_geometry": 9.05,
+   "similarity": 0.2607,
+   "eye_px": 51.2,
+   "kind": "look"
+  },
+  {
+   "t": 123.0,
+   "track": 29,
+   "person": 9,
+   "pos": [
+    -131.2,
+    -76.47,
+    40.0
+   ],
+   "at": [
+    -142.7,
+    40.2
+   ],
+   "d_model": 4.21,
+   "z": -1.1,
+   "ratio": 0.003402,
+   "weight_before": 0.03778,
+   "weight_after": 0.0001336,
+   "note": "person 9, 123 m, face 94 deg off (track said 94), similarity -0.012, eyes 5 px",
+   "file": "z00246_t29.png",
+   "head_in_view": true,
+   "range_m": 123.3,
+   "face_off_deg": 94.0,
+   "px": 407,
+   "d_model_true_geometry": 4.21,
+   "similarity": -0.0122,
+   "eye_px": 4.8,
+   "kind": "look"
+  },
+  {
+   "t": 127.0,
+   "track": 31,
+   "person": 13,
+   "pos": [
+    -131.2,
+    -76.47,
+    40.0
+   ],
+   "at": [
+    -167.2,
+    60.5
+   ],
+   "d_model": 3.64,
+   "z": -0.52,
+   "ratio": 0.002334,
+   "weight_before": 0.0177,
+   "weight_after": 4.206e-05,
+   "note": "person 13, 147 m, face 104 deg off (track said 103), similarity 0.030, eyes 3 px",
+   "file": "z00254_t31.png",
+   "head_in_view": true,
+   "range_m": 146.6,
+   "face_off_deg": 103.7,
+   "px": 342,
+   "d_model_true_geometry": 3.61,
+   "similarity": 0.0299,
+   "eye_px": 3.2,
+   "kind": "look"
+  },
+  {
+   "t": 133.5,
+   "track": 33,
+   "person": 3,
+   "pos": [
+    -132.59,
+    -76.56,
+    39.82
+   ],
+   "at": [
+    -267.4,
+    -86.7
+   ],
+   "d_model": 8.71,
+   "z": -0.09,
+   "ratio": 0.001871,
+   "weight_before": 0.04238,
+   "weight_after": 8.281e-05,
+   "note": "person 3, 140 m, face 8 deg off (track said 8), similarity 0.061, eyes 39 px",
+   "file": "z00267_t33.png",
+   "head_in_view": true,
+   "range_m": 140.1,
+   "face_off_deg": 8.3,
+   "px": 358,
+   "d_model_true_geometry": 8.71,
+   "similarity": 0.0614,
+   "eye_px": 38.8,
+   "kind": "look"
+  },
+  {
+   "t": 148.5,
+   "track": 36,
+   "person": 4,
+   "pos": [
+    -254.6,
+    -36.27,
+    33.03
+   ],
+   "at": [
+    -359.7,
+    -31.3
+   ],
+   "d_model": 7.75,
+   "z": null,
+   "ratio": 1.0,
+   "weight_before": 0.03689,
+   "weight_after": 0.03689,
+   "note": "person 4, 108 m, face 31 deg off: no face found",
+   "file": "z00297_t36.png",
+   "head_in_view": true,
+   "range_m": 108.0,
+   "face_off_deg": 31.0,
+   "px": 464,
+   "d_model_true_geometry": 8.18,
+   "kind": "look"
+  },
+  {
+   "t": 158.5,
+   "track": 36,
+   "person": 4,
+   "pos": [
+    -206.58,
+    -22.51,
+    30.0
+   ],
+   "at": [
+    -345.8,
+    -49.6
+   ],
+   "d_model": 5.0,
+   "z": null,
+   "ratio": 1.0,
+   "weight_before": 0.03728,
+   "weight_after": 0.03728,
+   "note": "no head in the zoom view",
+   "file": null,
+   "head_in_view": false,
+   "kind": "look"
+  },
+  {
+   "t": 185.0,
+   "track": 38,
+   "person": 12,
+   "pos": [
+    61.65,
+    51.47,
+    30.0
+   ],
+   "at": [
+    130.5,
+    33.7
+   ],
+   "d_model": 5.43,
+   "z": 1.38,
+   "ratio": 0.005483,
+   "weight_before": 0.05046,
+   "weight_after": 0.0002913,
+   "note": "person 12, 77 m, face 75 deg off (track said 75), similarity 0.169, eyes 19 px",
+   "file": "z00370_t38.png",
+   "head_in_view": true,
+   "range_m": 76.7,
+   "face_off_deg": 75.2,
+   "px": 654,
+   "d_model_true_geometry": 5.46,
+   "similarity": 0.1685,
+   "eye_px": 19.5,
+   "kind": "look"
+  },
+  {
+   "t": 196.5,
+   "track": 40,
+   "person": 14,
+   "pos": [
+    32.47,
+    50.94,
+    36.73
+   ],
+   "at": [
+    -10.3,
+    59.5
+   ],
+   "d_model": 7.13,
+   "z": -0.3,
+   "ratio": 0.00195,
+   "weight_before": 0.03613,
+   "weight_after": 7.307e-05,
+   "note": "person 14, 56 m, face 10 deg off (track said 10), similarity 0.046, eyes 107 px",
+   "file": "z00393_t40.png",
+   "head_in_view": true,
+   "range_m": 56.1,
+   "face_off_deg": 10.4,
+   "px": 895,
+   "d_model_true_geometry": 7.03,
+   "similarity": 0.046,
+   "eye_px": 107.5,
+   "kind": "look"
+  },
+  {
+   "t": 211.0,
+   "track": 42,
+   "person": 11,
+   "pos": [
+    90.65,
+    26.69,
+    40.0
+   ],
+   "at": [
+    83.8,
+    -24.9
+   ],
+   "d_model": 7.46,
+   "z": 4.5,
+   "ratio": 7.56,
+   "weight_before": 0.05871,
+   "weight_after": 0.3205,
+   "note": "person 11, 65 m, face 7 deg off (track said 7), similarity 0.397, eyes 85 px",
+   "file": "z00422_t42.png",
+   "head_in_view": true,
+   "range_m": 64.7,
+   "face_off_deg": 7.0,
+   "px": 775,
+   "d_model_true_geometry": 7.32,
+   "similarity": 0.3967,
+   "eye_px": 85.0,
+   "kind": "look"
+  },
+  {
+   "t": 215.0,
+   "track": 42,
+   "person": 11,
+   "pos": [
+    90.65,
+    26.69,
+    40.0
+   ],
+   "at": [
+    83.9,
+    -20.2
+   ],
+   "d_model": 7.17,
+   "z": 4.14,
+   "ratio": 5.902,
+   "weight_before": 0.3217,
+   "weight_after": 0.7368,
+   "note": "person 11, 61 m, face 8 deg off (track said 7), similarity 0.371, eyes 92 px",
+   "file": "z00430_t42.png",
+   "head_in_view": true,
+   "range_m": 61.0,
+   "face_off_deg": 7.7,
+   "px": 823,
+   "d_model_true_geometry": 7.01,
+   "similarity": 0.3705,
+   "eye_px": 91.8,
+   "kind": "look"
+  },
+  {
+   "t": 219.0,
+   "track": 42,
+   "person": 11,
+   "pos": [
+    90.65,
+    26.69,
+    40.0
+   ],
+   "at": [
+    83.9,
+    -15.3
+   ],
+   "d_model": 6.82,
+   "z": 3.31,
+   "ratio": 0.6643,
+   "weight_before": 0.7376,
+   "weight_after": 0.6512,
+   "note": "person 11, 57 m, face 9 deg off (track said 8), similarity 0.310, eyes 99 px",
+   "file": "z00438_t42.png",
+   "head_in_view": true,
+   "range_m": 57.4,
+   "face_off_deg": 8.6,
+   "px": 874,
+   "d_model_true_geometry": 6.65,
+   "similarity": 0.3099,
+   "eye_px": 98.7,
+   "kind": "look"
+  },
+  {
+   "t": 221.5,
+   "track": 42,
+   "person": 11,
+   "pos": [
+    90.65,
+    26.69,
+    40.0
+   ],
+   "at": [
+    83.9,
+    -12.3
+   ],
+   "d_model": 6.41,
+   "z": 3.75,
+   "ratio": 11.13,
+   "weight_before": 0.6516,
+   "weight_after": 0.9542,
+   "note": "person 11, 55 m, face 9 deg off (track said 9), similarity 0.342, eyes 99 px",
+   "file": "z00443_t42.png",
+   "head_in_view": true,
+   "range_m": 55.2,
+   "face_off_deg": 9.3,
+   "px": 908,
+   "d_model_true_geometry": 6.4,
+   "similarity": 0.3416,
+   "eye_px": 99.0,
+   "kind": "look"
+  },
+  {
+   "t": 224.0,
+   "track": 42,
+   "person": 11,
+   "pos": [
+    90.65,
+    26.69,
+    40.0
+   ],
+   "at": [
+    83.9,
+    -9.4
+   ],
+   "d_model": 6.41,
+   "z": 3.54,
+   "ratio": 4.828,
+   "weight_before": 0.9542,
+   "weight_after": 0.9902,
+   "note": "person 11, 53 m, face 10 deg off (track said 9), similarity 0.327, eyes 104 px",
+   "file": "z00448_t42.png",
+   "head_in_view": true,
+   "range_m": 53.2,
+   "face_off_deg": 10.0,
+   "px": 943,
+   "d_model_true_geometry": 6.12,
+   "similarity": 0.3265,
+   "eye_px": 103.9,
+   "kind": "look"
+  }
+ ],
+ "plans": [
+  {
+   "t": 0.0,
+   "waypoints": [
+    [
+     -206.6,
+     -22.5,
+     30.0
+    ]
+   ],
+   "look": null,
+   "value": 0.03431,
+   "kind": "plan"
+  },
+  {
+   "t": 9.0,
+   "waypoints": [
+    [
+     -198.7,
+     -25.8,
+     40.0
+    ]
+   ],
+   "look": null,
+   "value": 0.04197,
+   "kind": "plan"
+  },
+  {
+   "t": 13.0,
+   "waypoints": [
+    [
+     -198.7,
+     -25.8,
+     40.0
+    ]
+   ],
+   "look": 3,
+   "value": 0.02419,
+   "kind": "plan"
+  },
+  {
+   "t": 17.0,
+   "waypoints": [
+    [
+     -198.7,
+     -25.8,
+     40.0
+    ]
+   ],
+   "look": 7,
+   "value": 0.03894,
+   "kind": "plan"
+  },
+  {
+   "t": 20.0,
+   "waypoints": [
+    [
+     -173.5,
+     4.2,
+     20.0
+    ]
+   ],
+   "look": null,
+   "value": 0.02882,
+   "kind": "plan"
+  },
+  {
+   "t": 30.5,
+   "waypoints": [
+    [
+     -173.5,
+     4.2,
+     20.0
+    ]
+   ],
+   "look": 11,
+   "value": 0.03824,
+   "kind": "plan"
+  },
+  {
+   "t": 36.0,
+   "waypoints": [
+    [
+     -161.7,
+     -56.4,
+     30.0
+    ]
+   ],
+   "look": null,
+   "value": 0.03473,
+   "kind": "plan"
+  },
+  {
+   "t": 45.5,
+   "waypoints": [
+    [
+     -196.0,
+     -73.4,
+     20.0
+    ]
+   ],
+   "look": null,
+   "value": 0.02785,
+   "kind": "plan"
+  },
+  {
+   "t": 53.0,
+   "waypoints": [
+    [
+     -196.0,
+     -73.3,
+     20.0
+    ]
+   ],
+   "look": 16,
+   "value": 0.04001,
+   "kind": "plan"
+  },
+  {
+   "t": 58.5,
+   "waypoints": [
+    [
+     -196.0,
+     -73.3,
+     20.0
+    ]
+   ],
+   "look": 15,
+   "value": 0.04241,
+   "kind": "plan"
+  },
+  {
+   "t": 64.0,
+   "waypoints": [
+    [
+     -140.8,
+     -67.2,
+     20.0
+    ]
+   ],
+   "look": null,
+   "value": 0.02533,
+   "kind": "plan"
+  },
+  {
+   "t": 73.0,
+   "waypoints": [
+    [
+     -105.6,
+     -123.8,
+     30.0
+    ]
+   ],
+   "look": null,
+   "value": 0.01491,
+   "kind": "plan"
+  },
+  {
+   "t": 82.5,
+   "waypoints": [
+    [
+     -69.4,
+     -109.8,
+     30.0
+    ]
+   ],
+   "look": null,
+   "value": 0.02981,
+   "kind": "plan"
+  },
+  {
+   "t": 90.0,
+   "waypoints": [
+    [
+     -49.6,
+     -122.9,
+     20.0
+    ]
+   ],
+   "look": 26,
+   "value": 0.01783,
+   "kind": "plan"
+  },
+  {
+   "t": 98.5,
+   "waypoints": [
+    [
+     -49.6,
+     -122.9,
+     20.0
+    ]
+   ],
+   "look": 25,
+   "value": 0.04682,
+   "kind": "plan"
+  },
+  {
+   "t": 104.0,
+   "waypoints": [
+    [
+     -77.1,
+     -84.8,
+     40.0
+    ]
+   ],
+   "look": null,
+   "value": 0.01801,
+   "kind": "plan"
+  },
+  {
+   "t": 112.0,
+   "waypoints": [
+    [
+     -131.2,
+     -76.5,
+     40.0
+    ]
+   ],
+   "look": 29,
+   "value": 0.0264,
+   "kind": "plan"
+  },
+  {
+   "t": 123.0,
+   "waypoints": [
+    [
+     -131.2,
+     -76.5,
+     40.0
+    ]
+   ],
+   "look": 31,
+   "value": 0.02124,
+   "kind": "plan"
+  },
+  {
+   "t": 127.0,
+   "waypoints": [
+    [
+     -213.5,
+     -80.5,
+     30.0
+    ]
+   ],
+   "look": null,
+   "value": 0.01889,
+   "kind": "plan"
+  },
+  {
+   "t": 128.0,
+   "waypoints": [
+    [
+     -132.6,
+     -76.6,
+     39.8
+    ]
+   ],
+   "look": 33,
+   "value": 0.04975,
+   "kind": "plan"
+  },
+  {
+   "t": 133.5,
+   "waypoints": [
+    [
+     -297.7,
+     -22.0,
+     30.0
+    ]
+   ],
+   "look": null,
+   "value": 0.009537,
+   "kind": "plan"
+  },
+  {
+   "t": 144.0,
+   "waypoints": [
+    [
+     -246.6,
+     -38.9,
+     33.0
+    ]
+   ],
+   "look": 36,
+   "value": 0.04401,
+   "kind": "plan"
+  },
+  {
+   "t": 148.5,
+   "waypoints": [
+    [
+     -206.6,
+     -22.5,
+     30.0
+    ]
+   ],
+   "look": 36,
+   "value": 0.01336,
+   "kind": "plan"
+  },
+  {
+   "t": 158.5,
+   "waypoints": [
+    [
+     61.7,
+     51.5,
+     30.0
+    ]
+   ],
+   "look": null,
+   "value": 0.01442,
+   "kind": "plan"
+  },
+  {
+   "t": 182.5,
+   "waypoints": [
+    [
+     61.7,
+     51.5,
+     30.0
+    ]
+   ],
+   "look": 38,
+   "value": 0.02312,
+   "kind": "plan"
+  },
+  {
+   "t": 185.0,
+   "waypoints": [
+    [
+     18.7,
+     50.7,
+     40.0
+    ]
+   ],
+   "look": null,
+   "value": 0.01652,
+   "kind": "plan"
+  },
+  {
+   "t": 189.5,
+   "waypoints": [
+    [
+     32.5,
+     50.9,
+     36.7
+    ]
+   ],
+   "look": 40,
+   "value": 0.04504,
+   "kind": "plan"
+  },
+  {
+   "t": 196.5,
+   "waypoints": [
+    [
+     89.9,
+     27.9,
+     40.0
+    ]
+   ],
+   "look": null,
+   "value": 0.01621,
+   "kind": "plan"
+  },
+  {
+   "t": 206.0,
+   "waypoints": [
+    [
+     99.7,
+     12.8,
+     40.0
+    ]
+   ],
+   "look": null,
+   "value": 0.02025,
+   "kind": "plan"
+  },
+  {
+   "t": 207.0,
+   "waypoints": [
+    [
+     90.6,
+     26.8,
+     40.0
+    ]
+   ],
+   "look": 42,
+   "value": 0.06098,
+   "kind": "plan"
+  },
+  {
+   "t": 211.0,
+   "waypoints": [
+    [
+     90.6,
+     26.7,
+     40.0
+    ]
+   ],
+   "look": 42,
+   "value": 0.1914,
+   "kind": "plan"
+  },
+  {
+   "t": 215.0,
+   "waypoints": [
+    [
+     90.6,
+     26.7,
+     40.0
+    ]
+   ],
+   "look": 42,
+   "value": 0.1762,
+   "kind": "plan"
+  },
+  {
+   "t": 219.0,
+   "waypoints": [
+    [
+     90.6,
+     26.7,
+     40.0
+    ]
+   ],
+   "look": 42,
+   "value": 0.1987,
+   "kind": "plan"
+  },
+  {
+   "t": 221.5,
+   "waypoints": [
+    [
+     90.6,
+     26.7,
+     40.0
+    ]
+   ],
+   "look": 42,
+   "value": 0.05614,
+   "kind": "plan"
+  }
+ ]
+}
