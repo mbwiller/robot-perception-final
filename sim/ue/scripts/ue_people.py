@@ -209,7 +209,8 @@ def park(labels=None):
 
 
 WALK_ANIM = "/Game/Roosevelt/Handmade/A_Walk"       # task J1: one walk cycle for the MetaHuman body
-WALK_STRIDE_SPEED = 1.4                             # ground speed the cycle was made for [m/s]
+WALK_STRIDE_SPEED = 2.06                            # ground speed the cycle was made for [m/s]: measured 3 Dec as
+                                                    # the speed at which the planted foot stays put on the ground
 
 
 def has_walk():
@@ -218,7 +219,9 @@ def has_walk():
 
 def pose(actor, t, speed=WALK_STRIDE_SPEED):
     """Put the body in the pose of the walk cycle at time t (seconds along the walk), scaled so that the feet keep
-    pace with `speed`. Does nothing, and returns False, until the walking animation exists (task J1)."""
+    pace with `speed`. Does nothing, and returns False, until the walking animation exists (task J1).
+    The new pose shows from the editor's next tick (UE 5.8's Python has no way to update the bones at once), so pose
+    in one editor call and take the picture in the next, as for place()."""
     if not has_walk():
         return False
     anim = unreal.load_asset(WALK_ANIM)
@@ -229,6 +232,4 @@ def pose(actor, t, speed=WALK_STRIDE_SPEED):
             c.set_animation(anim)
             c.set_position((t * speed / WALK_STRIDE_SPEED) % length, False)
             c.set_update_animation_in_editor(True)
-            c.tick_animation(0.0, False)
-            c.refresh_bone_transforms()
     return True
