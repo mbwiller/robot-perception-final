@@ -150,9 +150,9 @@ Never cut: detecting people from an empty map, the sensor fits on renders, the m
 
 | Task | Number | Value | Date |
 | --- | --- | --- | --- |
-| J0 | people built, of 29 | | |
-| J0 | seconds for the 27 reference views | | |
-| J4 | seconds per wide frame / per zoom frame | | |
+| J0 | people built, of 29 | 29 | 1 Dec |
+| J0 | seconds for the 27 reference views | 6 | 1 Dec |
+| J4 | seconds per wide frame / per zoom frame | 0.57 / 0.18 (Windows, 29 built, people walking) | 5 Dec |
 | M3 | share of grid cells within tolerance (faces / detector) | | |
 | M4 | correct declarations over 50 crowds | | |
 | M6 | median time to identify, planner and each baseline | | |
