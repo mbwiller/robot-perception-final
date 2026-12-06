@@ -289,7 +289,7 @@ def main():
     sec, err = sensors.sec, sensors.err
     looks = [e for e in events if e["kind"] == "look"]
     summary = {
-        "run": name, "result": res, "conditions": {"light": a.light, "wind": a.wind, "visibility": a.visibility, "mode": a.mode},
+        "run": name, "result": res, "conditions": {"light": a.light, "wind": a.wind, "visibility": a.visibility, "mode": a.mode}, "g_walk": P.g_walk,
         "reference": crowd["reference"], "wall_s": round(wall, 1),
         "seconds_per_wide_frame": {"render": round(sec["render"] / max(sec["frames"], 1), 3),
                                    "develop_and_detect": round(sec["detect"] / max(sec["frames"], 1), 3),

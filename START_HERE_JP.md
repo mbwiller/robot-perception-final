@@ -143,12 +143,12 @@ A closed-loop run cannot be resumed. If the editor dies, the run starts over, so
 - The ten runs of J5, after J1 (walking animation) and after the full campaigns have been fitted:
 
 ```
-for seeds 1 to 6:   closed_loop.py --seed N --n 29
-seeds 7, 8:         closed_loop.py --seed N --n 29 --light dusk
-seeds 9, 10:        closed_loop.py --seed N --n 29 --visibility 1000
+for seeds 1 to 6:   closed_loop.py --seed N --n 16
+seeds 7, 8:         closed_loop.py --seed N --n 16 --light dusk
+seeds 9, 10:        closed_loop.py --seed N --n 16 --visibility 1000
 ```
 
-  with `--present no` on seeds 6 and 10 (the two runs where the person is not on the island; those take longest).
+  with `--present no` on seeds 6 and 10 (the two runs where the person is not on the island; those take longest). The exact lines and their order are in section 12.
 - On the Mac a frame takes 1.1 to 1.5 s, so a 5 minute search is about 12 minutes of computing. If yours is slower than 2 s a frame, the detector is on the CPU: see the `onnxruntime-directml` line in section 9.
 
 ## 11. What to do next (written 3 Dec, after your J1 and J2 pushes)
@@ -236,11 +236,56 @@ git push
 - The trial search answers two questions: do 29 people fit in the video memory, and how long does a frame take. Its last lines give who was declared, the time, and seconds per wide frame. On the Mac with 16 people walking: the right person after 224 s and 17 looks, 1.49 s per wide frame, 11 minutes of computing. If the editor dies with 29, run it once more with `--n 16 --name trial_n16`.
 - Send Matt: the ACCEPT lines, the two times, and the last 10 lines of the trial. Do not push `trial_*.json`.
 
-**Step 7. The ten closed-loop runs, task J5.** Only after Matt's push that says M3 is done. `git pull` first. The commands are in section 10; Matt confirms the number of people (29 or 16) after seeing step 6.
+**Step 7. The ten closed-loop runs, task J5.** Only after Matt's push that says M3 is done. That push has been made: go to section 12.
 
 **Also, with no computer (10 minutes):** read section 0 of `MODEL_SPEC.md` (11 choices) and send Matt "yes" or a change for each. That closes gate G1.
 
 **Do not** change what a script builds, renders or measures. If a script fails for a reason that is not about Windows or memory, stop and send Matt the traceback, as you did for the walking code.
+
+## 12. The ten closed-loop runs, task J5 (written 6 Dec, after your campaign tables)
+
+M3 is done: the model now has the numbers fitted to your two tables. Your trial with 29 people worked, but the ten runs use **16 people**: the experiments in Python that these runs are compared with have 16, and a run with 29 took you 40 minutes, which makes ten runs more than eight hours.
+
+**Before the first run (2 minutes).** Close the editor, then, from `sim\`:
+
+```
+git checkout -- data/crowds/crowd_n16_s0001_mac.json
+git pull
+```
+
+The first line puts back the crowd file your test run changed. Open the editor on `L_Roosevelt`.
+
+**The runs, in this order.** From `sim\`, a fresh editor for each run. The order matters: if time runs out, the runs at the top are the ones the report needs most.
+
+```
+.venv\Scripts\python campaigns\closed_loop.py --seed 1 --n 16
+.venv\Scripts\python campaigns\closed_loop.py --seed 2 --n 16
+.venv\Scripts\python campaigns\closed_loop.py --seed 3 --n 16
+.venv\Scripts\python campaigns\closed_loop.py --seed 4 --n 16
+.venv\Scripts\python campaigns\closed_loop.py --seed 5 --n 16
+.venv\Scripts\python campaigns\closed_loop.py --seed 7 --n 16 --light dusk
+.venv\Scripts\python campaigns\closed_loop.py --seed 9 --n 16 --visibility 1000
+.venv\Scripts\python campaigns\closed_loop.py --seed 8 --n 16 --light dusk
+.venv\Scripts\python campaigns\closed_loop.py --seed 6 --n 16 --present no
+.venv\Scripts\python campaigns\closed_loop.py --seed 10 --n 16 --visibility 1000 --present no
+```
+
+- How long: a run with the person there is about 5 minutes of search, 15 to 20 minutes of computing at your 1.9 s a frame. The last two, with nobody to find, search for 15 to 25 minutes: about an hour of computing each. About five hours in all.
+- If the editor dies during a run: open it and start that run again. A run cannot be resumed.
+- A run that ends `undecided` or `wrong` is a result. Do not repeat it.
+
+**Push after every two or three runs,** not all at the end, so that Matt can start on the comparison:
+
+```
+git add data/closed_loop/*.json data/closed_loop/*.csv
+git commit -m "J5: closed-loop runs, seeds ..."
+git pull --rebase
+git push
+```
+
+Do not add `trial_*.json`. Send Matt the last 10 lines of each run.
+
+**Keep the frames.** `sim\ue\renders\closed_loop\<run>\` holds every wide frame and zoom crop of each run. The video is made from one of these runs, so delete nothing there.
 
 ## Using Claude Code
 

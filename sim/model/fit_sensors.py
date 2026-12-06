@@ -7,8 +7,9 @@ Reads face_scores.csv (campaign A) and detector_hits.csv, detector_frames.csv (c
 numbers next to the ones in model/params.py, and the two acceptance checks of the task: the fitted score separation
 within 20 % of the measured one in at least 90 % of the grid cells where a look is worth taking (separation d0 or
 more: a relative error means little where the separation is near zero), and the fitted detection probability within
-0.1 of the measured share in at least 90 % of cells. Writes sensor_fit.json next to the tables. It changes nothing else:
-the numbers go into params.py and MODEL_SPEC.md by hand.
+0.1 of the measured share in at least 90 % of cells. Then the looks at the missing person in the searches with Unreal
+in the loop against the face law, which is where the factor for a walking person comes from. Writes sensor_fit.json
+next to the tables. It changes nothing else: the numbers go into params.py and MODEL_SPEC.md by hand.
 """
 import argparse
 import csv
@@ -239,6 +240,35 @@ def fit_faces(rows, P, full=None):
     return out
 
 
+def loop_looks(P):
+    """The looks at the missing person in the searches with Unreal in the loop (sim/data/closed_loop/*.json): the
+    score against the face law for a standing person, which is what campaign A fits. The factor is the one that
+    brings the law onto the scores (least squares). This is where params.py's g_walk comes from."""
+    out = {}
+    for group in ("walking", "in the standing pose"):
+        zs, ds, lines = [], [], []
+        for f in sorted((SIM / "data" / "closed_loop").glob("*.json")):
+            log = json.loads(f.read_text())
+            walking = "g_walk" in log or log["run"].endswith("_walk")     # logs from before 6 Dec do not say
+            if walking != (group == "walking"):
+                continue
+            g = float(log.get("g_walk", 1.0))                             # the factor that run's law already had
+            lk = [(k["z"], k["d_model_true_geometry"] / g) for k in log["looks"]
+                  if k.get("person") == log["result"].get("target") and k.get("z") is not None and k.get("d_model_true_geometry", 0.0) > 0.0]
+            if lk:
+                z, d = np.array(lk).T
+                zs += list(z)
+                ds += list(d)
+                lines.append("    %-52s %-9s %2d looks, score %.1f, law %.1f" % (log["run"], log.get("reference", ""), len(z), z.mean(), d.mean()))
+        if zs:
+            zs, ds = np.array(zs), np.array(ds)
+            out[group] = {"looks": len(zs), "runs": len(lines), "factor": float(zs @ ds / (ds @ ds))}
+            print("  people %s: %d looks at the missing person in %d searches, score %.2f of the law for a standing person"
+                  % (group, len(zs), len(lines), out[group]["factor"]))
+            print("\n".join(lines))
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--tables", default="data", help="folder with the three CSV files, relative to sim/")
@@ -255,6 +285,9 @@ def main():
         out["detector"] = fit_detector(read(d / "detector_hits.csv"), read(d / "detector_frames.csv"), P)
     else:
         print("no detector_hits.csv in %s" % d)
+    if (SIM / "data" / "closed_loop").exists():
+        print("\nSearches with Unreal in the loop: the face score against the law (g_walk in params.py is %.2f)" % P.g_walk)
+        out["loop"] = loop_looks(P)
     (d / "sensor_fit.json").write_text(json.dumps(out, indent=1, default=float))
     ok = all(out.get(k, {}).get("accept", False) for k in ("faces", "detector"))
     print("\n%s" % ("ACCEPT" if ok else "FAIL (each law within tolerance in at least 90 % of its cells)"))

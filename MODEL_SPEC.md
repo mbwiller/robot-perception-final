@@ -480,4 +480,26 @@ Each of these is in the code now. Say no to any and it comes out.
     - *False detections* came at 0.05 per frame, not 0.01: 62 boxes on tree trunks and their shadows, each for a few frames in a row, all with scores between 0.60 and 0.84 (people: median 0.84). Counting boxes only from score 0.70 would leave 0.02 per frame and keep 93% of the detections of people; from 0.75, 0.004 and 86%. The threshold stays at 0.6 until task M3 fits campaign B.
     - *Face scores.* Strangers: z = −0.7 on average over 31 looks (the law says 0). The missing person: 6.2 to 6.5 in five looks at 124 to 151 m, where the law said 8.4 to 10.3. The cause is the light: the reference photo and most of campaign A have the sun 65° to one side of the face, and a search meets every sun direction. Campaign A's eight sun renders per person say the same (item 13), so the law now has $g_{\rm light}$ = 0.80 at midday for a face lit from another side than on the photo.
     - *Looks.* A head was inside the zoom view in 42 of 45 looks and a face was found in 36. In most of the others leaves hid the head: the Python world's ellipsoid crowns are not the leaves Unreal draws.
+18. **The sensor laws fitted to the Windows machine's campaigns (task M3, 6 Dec).** These are the numbers in `model/params.py` now; `python model/fit_sensors.py` prints them. Tables: `sim/data/face_scores.csv` (29 people, 16,385 scored images) and `sim/data/detector_hits.csv` (29 people, 210 frames). The forms of items 13 and of section 4.2 are kept.
 
+    | Face law | Mac, 16 people | Fitted, 29 people |
+    | --- | --- | --- |
+    | $\mu_0$, $\sigma_0$ | 0.068, 0.073 | 0.062, 0.077 |
+    | $d'_{\max}$ | 12.0 | 11.5 |
+    | $n_{50}$, $m$ | 5.8 px, 2.5 | 6.0 px, 2.5 |
+    | $\sigma_\alpha$ | 78° | 78° |
+    | $\varepsilon_0$, $\sigma_\varepsilon$ | 6°, 44° | 4°, 45° |
+    | $a_f$ | 0.17 | 0.12 |
+    | $g_{\rm light}$ at dusk; at midday with the sun on another side | 0.70; 0.80 | 0.71; 0.81 |
+    | $k_b$ | 0.5 | 0.5 |
+
+    | Detection law | Mac, 2 people | Fitted, 29 people |
+    | --- | --- | --- |
+    | $h_{50}$ | 10 px | 8.5 px |
+    | $a_h$, $a_C$, $a_L$ | 3.5, 1.2, 1.5 | 3.0, 1.1, 1.2 |
+    | False detections per frame | 0.01 | 0.043 (9 in the 210 frames; the first search had 0.05) |
+
+    - *Face law: passes.* Within 20% of the measured separation in 284 of the 288 cells where the separation is 3 or more (99%). One look in such a cell multiplies the odds of the right person by more than 100 in 86% of 8,431 looks, and those of a stranger by more than 1 in 0.3% of 236,068.
+    - *Detection law: 70 of 90 arc cells within 0.1 (78%), short of the 90% asked for.* Where the law says under 0.1 or over 0.9 it is right in 64 of 65 cells. The other 25 cells are the ranges where detection falls off. There the law is right on average (0.56 against 0.61 detected) and wrong cell by cell (6 of 25): a cell is one frame with everybody at one range, and they are found or missed together (at 100 m in 300 m visibility at midday: 0.45, 0.86 and 0.00 of 29 people from 20, 30 and 40 m altitude, at box heights within 2 px of each other). Six other forms of the law were tried (the fog term different at dusk, $K_s$ free, an exponent on $\nu$, size and contrast as two separate thresholds); none passes more than 70 cells. The law is kept. What decides a search is at what range detection falls off, and that the law has.
+    - People half hidden by a tree are found less often than the law says, as in item 17: 0.29 against 0.55 for 0.4 to 0.6 in view, 0.57 against 0.83 for 0.6 to 0.8 (14 people each).
+19. **A walking person scores lower in a search than the face law says: new factor $g_{\rm walk}$ = 0.6 (6 Dec).** In the two searches run with people walking, the looks at the missing person scored 0.57 of the law: on the Mac 3.8 on average against 6.7 (16 people, 5 looks, camera 36 to 46° up), on the Windows machine 4.5 against 7.9 (29 people, 8 looks). With people in the standing pose the same Mac searches gave 0.77 (4 looks). Campaign A does not show it: its three walking renders per person score as the standing ones do (1.00 for each of the 29 people), but they are taken mid-stride from 20° up, lit as on the reference photo. The cause is not found. The law in the code is now $d' \to g_{\rm walk}\,d'$ for a person who walks, in both tiers. Why it goes in without a cause: a law that says 7 where the score is 4 makes each such look count for little (the five looks on the Mac multiplied the odds by 8, 6, 0.7, 11 and 5), so the search needs five looks where two would do; a law that is too low costs much less. Two things follow in the Python tier: looks are worth taking from fewer places (the separation reaches 3 only within about 75° of face-on and from low elevations), and searches take longer (median 277 s on crowds 1 to 50 with 16 people, 96% right, against 254 s before). The ten runs of task J5 measure the factor on more people; `fit_sensors.py` prints it from the run logs.

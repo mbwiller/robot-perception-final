@@ -87,6 +87,7 @@ def d_prime(r, alpha_deg, elev_deg, speed, cond, P):
     g_pose = np.exp(-alpha_deg ** 2 / (2.0 * P.sigma_alpha ** 2) - (elev_deg - P.eps0) ** 2 / (2.0 * P.sigma_eps ** 2))
     g_pose = np.where(alpha_deg < alpha_limit(elev_deg, P), g_pose, 0.0)
     d = P.d_max * g_res * g_pose * c_rel(r, cond.visibility, P.K_s) ** P.a_f * (P.g_dusk if cond.light == "dusk" else P.g_sun)
+    d = d * np.where(np.asarray(speed) > 0.0, P.g_walk, 1.0)         # a walking person (params.py, g_walk)
     p_face = (np.clip((n_e - P.pf_n[0]) / (P.pf_n[1] - P.pf_n[0]), 0.0, 1.0)
               * np.clip((P.pf_alpha[1] - alpha_deg) / (P.pf_alpha[1] - P.pf_alpha[0]), 0.0, 1.0))
     return d, p_face

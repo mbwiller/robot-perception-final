@@ -1,5 +1,5 @@
 """Every number of the model in one place (MODEL_SPEC.md; section numbers in the comments). Values tagged F there are
-provisional until task M3 fits them to the campaign tables."""
+fitted to the campaign tables by task M3 on 6 Dec."""
 from dataclasses import dataclass
 
 
@@ -22,18 +22,18 @@ class Params:
     cruise_tilt: float = 35.0        # below the horizon while cruising [deg] (3.4)
     H_T: float = 1.7
     D_T: float = 0.3
-    # Detection law: provisional values from the Mac's own runs of campaign B on 2 Dec (2 people, detector score
-    # >= 0.6). Two fits, both rough with 2 people: the first run gave h50 8.6 px, a_h 3.6, a_C 1.2, a_L 1.6 and
-    # 0.01 false detections per frame; the rerun with people at full detail (the table in sim/data/mac_2dec/,
-    # model/fit_sensors.py) h50 7.0, a_h 2.6, a_C 1.1, a_L 1.0 and 0.014. The values here are on the cautious side
-    # of both. The first guesses were h50 25 px, a_h 2.5, a_C 1.5, a_L 0.5 and 0.02 per frame. Task M3 replaces
-    # these with the fit to the full table.
-    h50: float = 10.0
-    a_h: float = 3.5
-    a_C: float = 1.2
+    # Detection law: fitted on 6 Dec (task M3) to campaign B from the Windows machine (sim/data/detector_hits.csv:
+    # 29 people, 210 frames, 2,757 people in frame; a box counts from detector score 0.6) by model/fit_sensors.py.
+    # Where the law says under 0.1 or over 0.9 it is within 0.1 of the detected share in 64 of 65 arc cells. In the
+    # 25 cells in between it is right on average (0.56 against 0.61 detected) and wrong cell by cell (6 of 25):
+    # a cell is one frame, and the people of one frame are found or missed together. Before: the Mac's 2 people,
+    # h50 10 px, a_h 3.5, a_C 1.2, a_L 1.5, 0.01 false detections per frame.
+    h50: float = 8.5
+    a_h: float = 3.0
+    a_C: float = 1.1
     K_s: float = 6.7
-    a_L: float = 1.5
-    false_rate: float = 0.01         # false detections per frame, anywhere in the footprint
+    a_L: float = 1.2
+    false_rate: float = 0.043        # false detections per frame, anywhere in the footprint (9 in the 210 frames)
     pos_noise: tuple = (0.5, 0.01)   # error of a detected position [m]: constant part, part per metre of range (4.3)
     # ---- zoom camera and the face network (5.1 - 5.5)
     iota: float = 1.435e-6 / 119.94e-3
@@ -41,21 +41,29 @@ class Params:
     t_e_midday: float = 1e-3
     t_e_dusk: float = 8e-3
     shake: float = 0.011             # line-of-sight shake rate in calm air [rad/s], x (1 + wind / 5)
-    # Face law: provisional values from the Mac's own campaign A (sim/data/mac_2dec/, 16 people, 5,440 rows), fitted
-    # by model/fit_sensors.py on 2 Dec. Task M3 replaces them with the fit to the full table.
-    d_max: float = 12.0
-    mu0: float = 0.068
-    sigma0: float = 0.073
-    n50: float = 5.8
+    # Face law: fitted on 6 Dec (task M3) to campaign A from the Windows machine (sim/data/face_scores.csv: 29
+    # people, 16,385 rows) by model/fit_sensors.py: within 20 % of the measured separation in 284 of the 288 cells
+    # where it is 3 or more. Before: the Mac's 16 people, d_max 12.0, mu0 0.068, sigma0 0.073, n50 5.8, eps0 6,
+    # sigma_eps 44, a_f 0.17, g_dusk 0.70, g_sun 0.80.
+    d_max: float = 11.5
+    mu0: float = 0.062
+    sigma0: float = 0.077
+    n50: float = 6.0
     m_res: float = 2.5
     sigma_alpha: float = 78.0        # [deg]
     alpha_max: float = 110.0         # no look counts from further round than this [deg]: just past the 105 tested
     alpha_high: tuple = (30.0, 60.0, 80.0)   # above 30 deg of camera elevation that limit falls, to 80 deg at 60 deg
-    eps0: float = 6.0
-    sigma_eps: float = 44.0
-    a_f: float = 0.17
-    g_dusk: float = 0.70
-    g_sun: float = 0.80              # midday, the face lit from another side than on the reference photo
+    eps0: float = 4.0
+    sigma_eps: float = 45.0
+    a_f: float = 0.12
+    g_dusk: float = 0.71
+    g_sun: float = 0.81              # midday, the face lit from another side than on the reference photo
+    # A walking person in a search, against the law above. Not from campaign A: its walking renders (mid-stride, the
+    # camera 20 deg up, lit as on the reference photo) score as the standing ones do, 1.00 for every one of the 29
+    # people. From the looks at the missing person in the two searches run with people walking (Mac, 16 people, 5
+    # looks from 36 to 46 deg up; Windows, 29 people, 8 looks): the score was 0.57 of the law in both. Cause not
+    # found. The ten runs of task J5 measure it on more people (model/fit_sensors.py prints it).
+    g_walk: float = 0.6
     k_blur: float = 0.5              # smear along one direction counts this much of a pixel of the same length
     pf_n: tuple = (2.0, 4.0)         # a face starts to be found / is always found from this many eye pixels
     pf_alpha: tuple = (100.0, 150.0) # a face is always found up to / never found beyond this yaw [deg]
