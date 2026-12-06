@@ -45,7 +45,8 @@ def macro(name, value, fmt="%.1f"):
 
 # ---- result 1: the face cone -------------------------------------------------------------------------------------
 def light_gain(cond):
-    return P.g_dusk if cond.light == "dusk" else P.g_sun
+    """g_light times g_walk: everybody in a search walks."""
+    return (P.g_dusk if cond.light == "dusk" else P.g_sun) * P.g_walk
 
 
 def g_pose(alpha, elev):
@@ -168,10 +169,10 @@ def result_1():
         macro("reachW" + key, res[key]["reach_lambert_m"], "%.0f")
         macro("bestd" + key, d.max(), "%.1f")
         macro("area" + key, round(res[key]["area_m2"], -2), "%.0f")
-    rho0 = P.d0 / (P.d_max * P.g_sun)
+    rho0 = P.d0 / (P.d_max * P.g_sun * P.g_walk)
     macro("rhomidday", rho0, "%.3f")
     macro("nstarmidday", n_star(rho0), "%.1f")
-    macro("nstardusk", n_star(P.d0 / (P.d_max * P.g_dusk)), "%.1f")
+    macro("nstardusk", n_star(P.d0 / (P.d_max * P.g_dusk * P.g_walk)), "%.1f")
     r_min = math.hypot(P.keep_out, Z_LOW - P.face_z)
     e_min = math.degrees(math.atan2(Z_LOW - P.face_z, P.keep_out))
     macro("rmin", r_min, "%.1f")
@@ -184,10 +185,11 @@ def result_1():
     w_clear, w_true = gone(CLEAR), gone(10000.0)
     check("dusk: wind at which no legal look is left lies between the two closed forms", lo - 0.05 <= w_clear <= hi,
           "(%.2f <= %.2f <= %.2f m/s in clear air: the closest legal point is the last to go; %.1f m/s at 10 km visibility)" % (lo, w_clear, hi, w_true))
-    macro("wlook", lo, "%.0f")
-    macro("wnolook", hi, "%.0f")
-    macro("wclear", w_clear, "%.0f")
-    macro("wtrue", w_true, "%.0f")
+    macro("wlook", lo, "%.1f")
+    macro("wlookmidday", w_no_look("midday", g_pose(0.0, e_min)), "%.0f")
+    macro("wnolook", hi, "%.1f")
+    macro("wclear", w_clear, "%.1f")
+    macro("wtrue", w_true, "%.1f")
     macro("crelclosest", float(S.c_rel(r_min, 10000.0, P.K_s)) ** P.a_f, "%.3f")
     macro("crelfar", float(S.c_rel(P.look_range, 10000.0, P.K_s)) ** P.a_f, "%.2f")
     res["dusk_wind_limits"] = {"look_certain_below": lo, "none_above": hi, "from_code_clear": w_clear, "from_code_10km": w_true}
@@ -338,9 +340,11 @@ def result_3():
     res = {"search_area_m2": area, "path_m": float(net.total_length), "detection_range_m": g50, "sweep_width_m": width, "gamma": gamma,
            "looking_bound_s": bound_b, "sizes": {}}
     for n, word in NAMES.items():
-        macro("lookbound" + word, bound_b[n], "%.0f")
         rs = [r for r in runs_of("size_%02d" % n) if r["target"] is not None]
         found = [r for r in rs if r["outcome"] == "right" and r.get("t_look") is not None]
+        if found:                                                    # the bound holds over the runs that name the person: p_s is their share
+            bound_b[n] = P.t_look * ((len(found) / len(rs) * n - 1) / 2.0 + k_min)
+        macro("lookbound" + word, bound_b[n], "%.0f")
         if not found:
             continue
         t = np.array([r["time"] for r in found])
@@ -451,7 +455,57 @@ def experiments():
         macro("expwrongabsent" + word, v["wrong_absent"], "%d")
         tex["expmedian" + word] = "%.0f" % v["median_there"] if t_there else "--"
         tex["expmedianabsent" + word] = "%.0f" % v["median_away"] if t_away else "--"
+        macro("exppresent" + word, len(there), "%d")
+        macro("expwrongabsentpct" + word, 100.0 * v["wrong_absent"] / max(len(there), 1), "%.1f")
+        said = len(t_away) + v["wrong_absent"]                        # every time the search ends with "not on the island"
+        macro("expsaidabsent" + word, said, "%d")
+        macro("expsaidabsentwrongpct" + word, 100.0 * v["wrong_absent"] / max(said, 1), "%.0f")
+        p_named = v["named"]
+        macro("expnamedse" + word, 100.0 * math.sqrt(p_named * (1.0 - p_named) / max(len(there), 1)), "%.1f")
+        if len(t_there) >= 20:                                        # 95 % interval of the median by bootstrap
+            rng = np.random.default_rng(0)
+            med = np.median(rng.choice(t_there, (2000, len(t_there))), axis=1)
+            macro("expmedianlo" + word, float(np.percentile(med, 2.5)), "%.0f")
+            macro("expmedianhi" + word, float(np.percentile(med, 97.5)), "%.0f")
+    # the same crowds are used in every condition of one crowd size: compare each condition with its base, crowd by crowd
+    from scipy.stats import binomtest
+    pairs = {}
+    for name, word in CONDITIONS.items():
+        ref = "size_32" if name.endswith("_32") else "size_16"
+        if name.startswith("size_") or name not in res or ref not in res:
+            continue
+        a_runs = {r["seed"]: r for r in runs_of(ref) if r["target"] is not None}
+        b_runs = {r["seed"]: r for r in runs_of(name) if r["target"] is not None}
+        both = [(a_runs[k], b_runs[k]) for k in a_runs if k in b_runs]
+        if not both:
+            continue
+        only_a = sum(a["outcome"] == "right" and b["outcome"] != "right" for a, b in both)
+        only_b = sum(a["outcome"] != "right" and b["outcome"] == "right" for a, b in both)
+        diff = np.array([b["time"] - a["time"] for a, b in both if a["outcome"] == "right" and b["outcome"] == "right"])
+        if len(diff) < 20:
+            continue
+        sooner, later = int((diff > 0).sum()), int((diff < 0).sum())      # the base condition sooner, or later
+        pv = binomtest(sooner, sooner + later, 0.5).pvalue if sooner + later else 1.0
+        rng = np.random.default_rng(0)
+        med = np.median(rng.choice(diff, (2000, len(diff))), axis=1)
+        pairs[name] = {"crowds": len(both), "both_named": len(diff), "base_sooner": sooner, "base_later": later, "sign_test_p": float(pv),
+                       "median_extra_s": float(np.median(diff)), "ci95": [float(np.percentile(med, 2.5)), float(np.percentile(med, 97.5))],
+                       "named_only_by_base": only_a, "named_only_by_this": only_b}
+        print("  %-22s against %s, %d crowds with the person: both name them in %d; the base is sooner in %d and later in %d (sign test p = %.2g); "
+              "median extra time %.0f s (95 %% %.0f to %.0f); named only by the base %d, only by this %d"
+              % (name, ref, len(both), len(diff), sooner, later, pv, np.median(diff), pairs[name]["ci95"][0], pairs[name]["ci95"][1], only_a, only_b))
+        macro("pairboth" + word, len(diff), "%d")
+        macro("pairsooner" + word, sooner, "%d")
+        macro("pairsoonerpct" + word, 100.0 * sooner / max(sooner + later, 1), "%.0f")
+        macro("pairextra" + word, float(np.median(diff)), "%.0f")
+        macro("pairextralo" + word, pairs[name]["ci95"][0], "%.0f")
+        macro("pairextrahi" + word, pairs[name]["ci95"][1], "%.0f")
+        macro("paironlybase" + word, only_a, "%d")
+        macro("paironlythis" + word, only_b, "%d")
+        tex["pairp" + word] = "$p < 0.001$" if pv < 0.001 else ("$p = %.3f$" % pv if pv < 0.01 else "$p = %.2f$" % pv)
+    out["paired"] = pairs
     macro("expwrongtotal", sum(v["wrong_person"] for v in res.values()), "%d")
+    macro("expwrongabsenttotal", sum(v["wrong_absent"] for v in res.values()), "%d")
     macro("exprunstotal", sum(v["runs"] for v in res.values()), "%d")
     macro("tmax", P.t_max, "%.0f")
     out["experiments"] = res
@@ -509,10 +563,10 @@ def main():
     experiments()
     result_4()
     result_5()
-    for k, v in (("dzero", "%.0f" % P.d0), ("dmax", "%.0f" % P.d_max), ("nfifty", "%.1f" % P.n50), ("mres", "%.1f" % P.m_res),
+    for k, v in (("dzero", "%.0f" % P.d0), ("dmax", "%.1f" % P.d_max), ("nfifty", "%.1f" % P.n50), ("mres", "%.1f" % P.m_res),
                  ("sigmaalpha", "%.0f" % P.sigma_alpha), ("alphamax", "%.0f" % P.alpha_max), ("epszero", "%.0f" % P.eps0),
-                 ("sigmaeps", "%.0f" % P.sigma_eps), ("af", "%.2f" % P.a_f), ("gdusk", "%.2f" % P.g_dusk), ("gsun", "%.2f" % P.g_sun),
-                 ("kblur", "%.1f" % P.k_blur), ("epsout", "%.2f" % P.eps_out), ("hfifty", "%.0f" % P.h50), ("ah", "%.1f" % P.a_h),
+                 ("sigmaeps", "%.0f" % P.sigma_eps), ("af", "%.2f" % P.a_f), ("gdusk", "%.2f" % P.g_dusk), ("gsun", "%.2f" % P.g_sun), ("gwalk", "%.1f" % P.g_walk),
+                 ("kblur", "%.1f" % P.k_blur), ("epsout", "%.2f" % P.eps_out), ("hfifty", "%.1f" % P.h50), ("ah", "%.1f" % P.a_h),
                  ("aC", "%.1f" % P.a_C), ("aL", "%.1f" % P.a_L), ("Ks", "%.1f" % P.K_s), ("nbar", "%.0f" % P.n_bar), ("pizero", "%.1f" % P.pi0)):
         tex[k] = v
     (ROOT / "figures").mkdir(exist_ok=True)

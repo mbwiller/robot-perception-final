@@ -85,6 +85,12 @@ def fit_detector(hits, frames, P):
            "rows": len(rows), "people": len({r["person"] for r in rows}), "frames": len(frames),
            "deviance_explained": 1.0 - best.fun / null, "arc_cells": len(arc), "arc_cells_within_0.1": int(sum(ok)),
            "people_per_arc_cell": float(np.mean([t[1] for t in arc])) if arc else 0.0}
+    sure = [t for t in arc if t[3] < 0.1 or t[3] > 0.9]             # cells where the law is nearly certain, and the rest
+    mid = [t for t in arc if 0.1 <= t[3] <= 0.9]
+    out.update({"arc_sure": len(sure), "arc_sure_within_0.1": int(sum(abs(t[2] - t[3]) <= 0.1 for t in sure)), "arc_mid": len(mid),
+                "arc_mid_within_0.1": int(sum(abs(t[2] - t[3]) <= 0.1 for t in mid)),
+                "arc_mid_law": float(np.mean([t[3] for t in mid])) if mid else 0.0,
+                "arc_mid_detected": float(np.mean([t[2] for t in mid])) if mid else 0.0})
     print("\nDetection law (4.2): %d rows, %d people, %d frames; a box counts from score %.1f" % (out["rows"], out["people"], len(frames), DET_SCORE))
     print("                    fitted   in params.py")
     for k in ("h50", "a_h", "a_C", "a_L", "false_rate"):

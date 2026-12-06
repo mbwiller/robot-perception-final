@@ -15,7 +15,7 @@ n_e = \frac{b_e}{\iota_{\rm eff}\,r},\qquad
 \end{equation}
 pixels apart. Here $b_e$ is the distance between the eyes, $\iota$ the angle of one pixel, $t_e$ the exposure time, $\omega$ the shake rate of the line of sight in wind $w$ (m/s), and $v_\perp$ the speed of camera and face relative to each other across the line of sight. With the drone hovering, $v_\perp = v_T\lvert\sin\alpha\rvert$ for a person walking at $v_T$. The face network then returns a score $z$ that is normal with unit variance, with mean $0$ for a stranger and mean
 \begin{equation}\label{eq:dprime}
-d' = d'_{\max}\; g_{\rm res}(n_e)\; g_{\rm pose}(\alpha,\varepsilon)\; C_{\rm rel}(r,V)^{a_f}\; g_{\rm light}
+d' = d'_{\max}\; g_{\rm res}(n_e)\; g_{\rm pose}(\alpha,\varepsilon)\; C_{\rm rel}(r,V)^{a_f}\; g_{\rm light}\; g_{\rm walk}
 \end{equation}
 for the person on the reference photo, where
 \begin{equation}\label{eq:factors}
@@ -25,7 +25,7 @@ C_{\rm rel} = \frac{1}{1 + K_s\,(e^{\beta r} - 1)},\\
 g_{\rm pose} = \exp\!\Big(-\frac{\alpha^2}{2\sigma_\alpha^2} - \frac{(\varepsilon-\varepsilon_0)^2}{2\sigma_\varepsilon^2}\Big)\quad \text{for } \lvert\alpha\rvert < \alpha_{\lim}(\varepsilon),
 \end{gathered}
 \end{equation}
-$g_{\rm pose} = 0$ beyond the yaw limit, $\beta = 3.912/V$ for visibility $V$, and $g_{\rm light}$ is \numgsun{} at midday and \numgdusk{} at dusk. The yaw limit $\alpha_{\lim}$ is $\alpha_{\max} = \numalphamax^\circ$ up to $30^\circ$ of elevation and falls to $80^\circ$ at $60^\circ$.
+$g_{\rm pose} = 0$ beyond the yaw limit, $\beta = 3.912/V$ for visibility $V$, $g_{\rm light}$ is \numgsun{} at midday and \numgdusk{} at dusk, and $g_{\rm walk}$ is \numgwalk{} for a person who walks and 1 for one who stands. The first four factors and $g_{\rm light}$ are fitted to renders of people standing (campaign A); $g_{\rm walk}$ is what the looks at the missing person in the searches with the renderer in the loop scored against that fit. The yaw limit $\alpha_{\lim}$ is $\alpha_{\max} = \numalphamax^\circ$ up to $30^\circ$ of elevation and falls to $80^\circ$ at $60^\circ$.
 
 The wide camera detects a person of whom the share $\nu$ is in view with probability
 \begin{equation}\label{eq:pd}
@@ -79,7 +79,7 @@ while $\partial\ln g_{\rm pose}/\partial\alpha = -\alpha/\sigma_\alpha^2$. Since
 (iii) Only $g_{\rm pose}$ contains $\varepsilon$ once $r$ and $\alpha$ are fixed.
 \end{proof}
 
-So the set of camera positions from which a look is worth taking, $d' \ge d_0$, is star-shaped about the face: in each direction it is the segment from the face out to a reach $r_{\max}(\alpha,\varepsilon)$, and the reach is largest straight ahead at elevation $\varepsilon_0$. Let $D(\alpha,\varepsilon) = d'_{\max}\,g_{\rm light}\,g_{\rm pose}(\alpha,\varepsilon)$ be the separation an arbitrarily sharp image would give and $\rho = d_0/D$. In clear air ($C_{\rm rel} = 1$), solving $g_{\rm res} = \rho$ with \eqref{eq:AB} gives
+So the set of camera positions from which a look is worth taking, $d' \ge d_0$, is star-shaped about the face: in each direction it is the segment from the face out to a reach $r_{\max}(\alpha,\varepsilon)$, and the reach is largest straight ahead at elevation $\varepsilon_0$. Let $D(\alpha,\varepsilon) = d'_{\max}\,g_{\rm light}\,g_{\rm walk}\,g_{\rm pose}(\alpha,\varepsilon)$ be the separation an arbitrarily sharp image would give and $\rho = d_0/D$. In clear air ($C_{\rm rel} = 1$), solving $g_{\rm res} = \rho$ with \eqref{eq:AB} gives
 \begin{equation}\label{eq:reach}
 r_{\rm res} = \frac{1}{A}\sqrt{\Big(\frac{b_e}{n^*}\Big)^2 - B^2},\qquad n^* = n_{50}\Big(\frac{\rho}{1-\rho}\Big)^{1/m},
 \end{equation}
@@ -116,7 +116,7 @@ Dusk, wind 10 m/s & \numreachresduskwind & \numreachfogduskwind & \numreachWdusk
 \begin{equation}\label{eq:wlimit}
 w_{1,2} = 5\left[\frac{1}{k_b\,\omega_0\,t_e}\sqrt{\Big(\frac{b_e}{n^*_{1,2}\,r_{\min}}\Big)^2 - \iota^2}\; - 1\right],
 \end{equation}
-with $n^*_1$ from $\rho$ at the closest point and $n^*_2$ from $\rho$ at the best-posed legal point. A legal look exists for $w \le w_1$ and none for $w > w_2$. At dusk $w_1 = \numwlook$ m/s and $w_2 = \numwnolook$ m/s; the simulation's cone disappears at \numwclear{} m/s in clear air (\numwtrue{} m/s at 10 km visibility), so the closest point is the last to go. The quadrotor cannot hold position in more than \numvtop{} m/s of wind (Result 4). In every condition the drone can fly in, then, a legal look exists. What the hard corner of the experiment, dusk with 10 m/s wind, does is shorten the reach from \numreachmiddaycalm{} m to \numreachduskwind{} m and shrink the legal part of the cone to a fifth of its midday area (Fig.~\ref{fig:cone}).
+with $n^*_1$ from $\rho$ at the closest point and $n^*_2$ from $\rho$ at the best-posed legal point. A legal look exists for $w \le w_1$ and none for $w > w_2$. At dusk $w_1 = \numwlook$ m/s and $w_2 = \numwnolook$ m/s for a person who walks; the simulation's cone disappears at \numwclear{} m/s in clear air (\numwtrue{} m/s at 10 km visibility), so the closest point is the last to go. At midday $w_1 = \numwlookmidday$ m/s. The quadrotor holds position in up to \numvtop{} m/s of wind (Result 4). At midday, then, a legal look exists in every wind the drone can fly in; at dusk there is a band of wind, from \numwtrue{} to \numvtop{} m/s, in which the drone can fly and cannot identify anybody who walks. The hard corner of the experiment, dusk with 10 m/s wind, lies below that band: there the reach is \numreachduskwind{} m against \numreachmiddaycalm{} m at midday in calm air, the best legal look has $d' = \numbestdduskwind$, hardly above $d_0$, and the legal part of the cone at the 20 m level shrinks from \numareamiddaycalm{} to \numareaduskwind{} m$^2$ (Fig.~\ref{fig:cone}).
 
 \subsection{Result 2: what a look is worth, and how many are needed}
 

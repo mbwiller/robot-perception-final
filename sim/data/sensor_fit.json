@@ -44,13 +44,19 @@
   "arc_cells": 90,
   "arc_cells_within_0.1": 70,
   "people_per_arc_cell": 26.2,
+  "arc_sure": 65,
+  "arc_sure_within_0.1": 64,
+  "arc_mid": 25,
+  "arc_mid_within_0.1": 6,
+  "arc_mid_law": 0.5600107898645021,
+  "arc_mid_detected": 0.6146206896551724,
   "accept": false
  },
  "loop": {
   "walking": {
-   "looks": 5,
-   "runs": 1,
-   "factor": 0.5752486916454339
+   "looks": 10,
+   "runs": 3,
+   "factor": 0.6604424573692493
   },
   "in the standing pose": {
    "looks": 4,

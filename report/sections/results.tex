@@ -1,0 +1,93 @@
+\section{Results}\label{sec:results}
+
+\subsection{The sensor laws against the renders}\label{sec:fitresults}
+
+\paragraph{The face network.} Table~\ref{tab:fit} in Appendix~\ref{app:tables} gives the fitted numbers. The face law passes its test: it is within 20\,\% of the measured separation in \numfitfacecellsok{} of the \numfitfacecells{} cells where a look is worth taking. Appendix~\ref{app:figures} sets the law against the renders term by term: the angle to the face and the elevation of the camera (Fig.~\ref{fig:pose}), range (Fig.~\ref{fig:resolution}), visibility and light (Fig.~\ref{fig:foglight}), the drone's speed and wind (Fig.~\ref{fig:smear}). Checked image by image, a look from a cell with $d' \ge d_0$ multiplies the odds of the right person by more than 100 in \numfitrightstrong\,\% of looks and lowers them in \numfitrightagainst\,\%; it raises the odds of a stranger in \numfitstrangerfor\,\%.
+
+The campaign changed the law I had proposed in two ways. Identity survives past profile: the renders show about half the face-on separation at $90^\circ$ and a usable score to $105^\circ$, so the cone reaches round to $\alpha_{\max} = \numalphamax^\circ$ and a drone beside a walking person need not overtake them. And resolution acts through the size of the head in the frame, not through the eye spacing foreshortened by $\cos\alpha$, which is why $n_e$ in \eqref{eq:ne} has no $\cos\alpha$. Two things the law does not capture. Single looks scatter \numfitscatter{} times as widely about it as the unit spread it assumes. And faces lose little to fog ($a_f = \numaf$): at the ranges of a look the network works at a contrast at which the detector, with $a_C = \numaC$, has long given up, so visibility limits the search through detection and not through identification. The law is within 20\,\% at \numfogpointsok{} of the \numfogpoints{} points of Fig.~\ref{fig:foglight}; the one it misses is the farthest look in the thickest fog, where it is too hopeful.
+
+\paragraph{The detector.} The detection law is within 0.1 in \numfitdetcellsok{} of \numfitdetcells{} arc cells, short of the 90\,\% asked for, and I report it as a failed test with a known cause.
+Where the law says under 0.1 or over 0.9 it is right in \numfitdetsureok{} of \numfitdetsure{} cells. The other \numfitdetmid{} cells are the ranges at which detection falls off. There the law is right on average (\numfitdetmidlaw{} predicted, \numfitdetmiddetected{} detected) and wrong cell by cell, in both directions (in Fig.~\ref{fig:detection}b, c the points at 200 m in clear air lie far above the curves), because a cell is one frame with everybody at one range, and the people of one frame are found or missed together: the errors of a learned detector are correlated across a frame in a way a Bernoulli law per person cannot hold. Six other forms of the law pass no more cells. What a search depends on is the range at which detection falls off, and for that the searches with the renderer in the loop are a second and larger test: \numdetsearchframes{} people in full view in their wide frames (Fig.~\ref{fig:detection}a). There the law fitted to the campaign is too hopeful. At a height of 10 pixels \numdetsearchten{} of people are detected where the law says \numdetlawten, at 14 pixels \numdetsearchfourteen{} against \numdetlawfourteen, and in plain view at any size the detector finds \numdetceiling{} of people where the law says 1. People partly hidden by a tree are found about half as often as the law says (\numdetpartial{} against \numdetpartiallaw). The campaign shows everybody at one range on an arc and a search shows people wherever the paths take them, among trees and shadows; I have not separated the causes. This is why belief rule~2 leaves a floor under what one pass can clear.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.86\textwidth]{figures/detection.pdf}
+\caption{The wide camera. (a) Share of people detected against their visible height in the frame: every person in every wide frame of the searches run with the renderer in the loop, and campaign B. The law \eqref{eq:pd} is drawn for a person in full view. (b), (c) Share detected against range in three visibilities, at midday and dusk; curves for a camera 30 m up. Bars: Wilson intervals of one standard error.}\label{fig:detection}
+\end{figure}
+
+\paragraph{Geometry and the vehicle.} The camera model (9.59)--(9.64) puts a fully visible person a median of \numpixmedian{} pixel from the centre of their outline in the rendered wide frame, 90\,\% within \numpixninety{} pixels and \numpixbeyond{} of \numpixpeople{} beyond 5 (Fig.~\ref{fig:pixel}). The Python line of sight agrees with the render on \numsightagree\,\% of \numsightpairs{} sight lines (Fig.~\ref{fig:sight}); the Python world draws tree crowns as ellipsoids and the render draws leaves. The simulated quadrotor holds a hover at the tilt of \eqref{eq:tilt} and flies a 500 m path with two turns within 0.5 m of the line and within \numwindtimeerr{} s of the time \eqref{eq:leg} predicts, in winds up to 12 m/s (Fig.~\ref{fig:wind}). This checks the code against the closed forms, not the drag model: $C_DS$ was chosen to give the aircraft's listed top speed.
+
+\subsection{The search}\label{sec:searchresults}
+
+Table~\ref{tab:experiments} gives every condition of the Python tier. Its sensors are drawn from the laws the planner plans with, so it tests the belief and the planner, not the laws (Section~\ref{sec:loopresults} tests those). The last column compares each condition with its base crowd by crowd.
+
+\begin{table}[t]
+\centering\footnotesize\setlength{\tabcolsep}{3.2pt}
+\caption{The Python tier, \numexprunsbase{} searches per condition, the person absent from a fifth of the crowds. ``Named'': share of the searches with the person there in which they are named (standard error \numexpnamedsebase{} point in the first row) and median time. ``Not here'': share of the searches without the person that say so within \numtmax{} s, and median time. Wrong answers are counts. Extra time: median over the crowds in which this condition and its base (first row, or ``32 people'') both name the person, with a 95\,\% bootstrap interval.}\label{tab:experiments}
+\begin{tabular}{@{}lrrrrrrrr@{}}
+\toprule
+ & \multicolumn{2}{c}{named} & \multicolumn{2}{c}{``not here''} & \multicolumn{2}{c}{wrong} & undecided & extra time (s), \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}
+Condition & \% & median (s) & \% & median (s) & person & ``not here'' & \% of all & same crowds \\
+\midrule
+16 people, midday, calm, clear & \numexpnamedbase & \numexpmedianbase & \numexpabsentbase & \numexpmedianabsentbase & \numexpwrongbase & \numexpwrongabsentbase & \numexpundecidedbase & \\
+8 people & \numexpnamedeight & \numexpmedianeight & \numexpabsenteight & \numexpmedianabsenteight & \numexpwrongeight & \numexpwrongabsenteight & \numexpundecidedeight & \\
+32 people & \numexpnamedthirtytwo & \numexpmedianthirtytwo & \numexpabsentthirtytwo & \numexpmedianabsentthirtytwo & \numexpwrongthirtytwo & \numexpwrongabsentthirtytwo & \numexpundecidedthirtytwo & \\
+64 people & \numexpnamedsixtyfour & \numexpmediansixtyfour & \numexpabsentsixtyfour & \numexpmedianabsentsixtyfour & \numexpwrongsixtyfour & \numexpwrongabsentsixtyfour & \numexpundecidedsixtyfour & \\
+\addlinespace
+wind 5 m/s & \numexpnamedwindfive & \numexpmedianwindfive & \numexpabsentwindfive & \numexpmedianabsentwindfive & \numexpwrongwindfive & \numexpwrongabsentwindfive & \numexpundecidedwindfive & \pairs{windfive} \\
+wind 10 m/s & \numexpnamedwindten & \numexpmedianwindten & \numexpabsentwindten & \numexpmedianabsentwindten & \numexpwrongwindten & \numexpwrongabsentwindten & \numexpundecidedwindten & \pairs{windten} \\
+visibility 1 km & \numexpnamedhaze & \numexpmedianhaze & \numexpabsenthaze & \numexpmedianabsenthaze & \numexpwronghaze & \numexpwrongabsenthaze & \numexpundecidedhaze & \pairs{haze} \\
+visibility 300 m & \numexpnamedfog & \numexpmedianfog & \numexpabsentfog & \numexpmedianabsentfog & \numexpwrongfog & \numexpwrongabsentfog & \numexpundecidedfog & \pairs{fog} \\
+dusk & \numexpnameddusk & \numexpmediandusk & \numexpabsentdusk & \numexpmedianabsentdusk & \numexpwrongdusk & \numexpwrongabsentdusk & \numexpundecideddusk & \pairs{dusk} \\
+dusk, wind 10 m/s & \numexpnamedduskwind & \numexpmedianduskwind & \numexpabsentduskwind & \numexpmedianabsentduskwind & \numexpwrongduskwind & \numexpwrongabsentduskwind & \numexpundecidedduskwind & \pairs{duskwind} \\
+\addlinespace
+no motion prediction & \numexpnamednopredict & \numexpmediannopredict & \numexpabsentnopredict & \numexpmedianabsentnopredict & \numexpwrongnopredict & \numexpwrongabsentnopredict & \numexpundecidednopredict & \pairs{nopredict} \\
+no prediction, 32 people & \numexpnamednopredictbig & \numexpmediannopredictbig & \numexpabsentnopredictbig & \numexpmedianabsentnopredictbig & \numexpwrongnopredictbig & \numexpwrongabsentnopredictbig & \numexpundecidednopredictbig & \pairs{nopredictbig} \\
+nearest person first & \numexpnamednearest & \numexpmediannearest & \numexpabsentnearest & \numexpmedianabsentnearest & \numexpwrongnearest & \numexpwrongabsentnearest & \numexpundecidednearest & \pairs{nearest} \\
+nearest first, 32 people & \numexpnamednearestbig & \numexpmediannearestbig & \numexpabsentnearestbig & \numexpmedianabsentnearestbig & \numexpwrongnearestbig & \numexpwrongabsentnearestbig & \numexpundecidednearestbig & \pairs{nearestbig} \\
+fixed route & \numexpnamedroute & \numexpmedianroute & \numexpabsentroute & \numexpmedianabsentroute & \numexpwrongroute & \numexpwrongabsentroute & \numexpundecidedroute & \pairs{route} \\
+fixed route, 32 people & \numexpnamedroutebig & \numexpmedianroutebig & \numexpabsentroutebig & \numexpmedianabsentroutebig & \numexpwrongroutebig & \numexpwrongabsentroutebig & \numexpundecidedroutebig & \pairs{routebig} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Against simpler planners.} With 16 people at midday the information planner names the missing person in \numexpnamedbase\,\% of the searches in which they are there, in a median of \numexpmedianbase{} s (95\,\% interval \numexpmedianlobase{} to \numexpmedianhibase{} s; Fig.~\ref{fig:search}a). Going to the nearest person first names them in \numexpnamednearest\,\% and a fixed route in \numexpnamedroute\,\%; on the crowds in which both name the person, the planner is sooner than the nearest-person rule in \numpairsoonerpctnearest\,\% of them and sooner than the fixed route in \numpairsoonerpctroute\,\% (sign tests, \numpairpnearest{} and \numpairproute). The larger difference is in the crowds without the missing person. The information planner says so in \numexpabsentbase\,\% of them, after a median of \numexpmedianabsentbase{} s; the fixed route does in \numexpabsentroute\,\% and the nearest-person rule in \numexpabsentnearest\,\%: the route passes people it cannot look at from in front, and the nearest-person rule does not set out to cover the island.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.8\textwidth]{figures/search.pdf}
+\caption{Time to name the missing person in the Python tier, midday, calm, clear. (a) Share of runs with the right person named by a given time, for the planner, the planner without motion prediction and the two baselines, 16 people. (b) Time against crowd size: the planner (median and quartiles), the bound \eqref{eq:lookbound} with $p_s = 1$ and the informed drone's bound \eqref{eq:tau}.}\label{fig:search}
+\end{figure}
+
+\paragraph{Wind, visibility and light.} Wind alone costs little: a median of \numpairextrawindfive{} s more at 5 m/s and \numpairextrawindten{} s at 10 m/s on the same crowds. Wind slows the flight and at midday leaves the face cone as it is (Table~\ref{tab:cone}). Visibility of 300 m and dusk cost more, \numpairextrafog{} and \numpairextradusk{} s: fog shortens the range at which people are detected, dusk the reach of the cone. Dusk with wind of 10 m/s is the hard corner that Result~1 describes, where the best legal look has $d' = \numbestdduskwind$ and the legal part of the cone is \numareaduskwind{} m$^2$. There the planner names the missing person in \numexpnamedduskwind\,\% of the searches in which they are there, and \numexpundecidedduskwind\,\% of all searches end undecided. Showing that the person is not there is more sensitive to every condition, because it needs the whole island covered and everybody on it examined (Fig.~\ref{fig:conditions} in Appendix~\ref{app:figures}).
+
+\paragraph{Large crowds.} With 32 people the planner still names the missing person in \numexpnamedthirtytwo\,\% of the searches in which they are there, and with 64 in \numexpnamedsixtyfour\,\%. What stops scaling is the answer ``not on the island'': within the limit it is reached in \numexpabsentthirtytwo\,\% of the crowds of 32 without the person and in \numexpabsentsixtyfour\,\% of the crowds of 64.
+
+\paragraph{Wrong answers.} Over all conditions a wrong person is named in \numexpwrongtotal{} of \numexprunstotal{} searches, within the 1\,\% the decision level allows. The answer ``not on the island'' does not keep to its level. In the base condition the drone gives it \numexpsaidabsentbase{} times, and \numexpwrongabsentbase{} of those times the person is there (\numexpsaidabsentwrongpctbase\,\%, where the level of 0.99 allows 1\,\%). The belief is thus too sure that it has seen everybody, although the sensors here are drawn from its own laws. The approximations that can do this are the floor of rule~2 and the folding of lost tracks back into the map of the unseen; I have not separated them.
+
+\subsection{The renderer and the networks in the loop}\label{sec:loopresults}
+
+Figure~\ref{fig:loop_times}, and Table~\ref{tab:loop} in Appendix~\ref{app:tables}, set each rendered search against the Python tier on the same crowd. \numloopsentence{} In these searches a head was inside the zoom view in \numloopheads{} of \numlooplooks{} looks and a face was found in \numloopfaces; detections were placed on the ground with a median error of \numloopposmedian{} m.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.85\textwidth]{figures/loop.pdf}
+\caption{Time to the answer in each search with the renderer in the loop (dots; open if the answer was not right) against the Python tier on the same crowd and conditions (bar: middle 80\,\% of \numloopdraws{} draws; tick: median).}\label{fig:loop_times}
+\end{figure}
+
+The loop found three things that neither the campaigns nor the Python tier could.
+
+\emph{Two boxes on one person.} In about one wide frame in eight the detector put a second box on half of a person, and the belief took it for another person: one search made 371 tracks where the Python tier makes about 50, and took 1218 s. A box that lies mostly inside a stronger one is now dropped; the same two searches then took 254 and 359 s.
+
+\emph{The sun.} The missing person scored 6.2 to 6.5 where the law said 8.4 to 10.3: the reference photo and most of campaign A have the sun $65^\circ$ to one side of the face. The campaign's renders with the sun elsewhere show the same loss, hence $g_{\rm light} = \numgsun$ at midday.
+
+\emph{Walking.} With people walking, the looks at the missing person scored \numfitwalkfactor{} of the law for a standing person (\numfitwalklooks{} looks in \numfitwalkruns{} searches), and the share differs from person to person. The factor in the law was set from the earlier searches on the first machine, before the planned ones were run. Campaign A does not show this: its mid-stride renders score as the standing ones do for every one of the \numfitpeople{} people, but they are taken from $20^\circ$ up and lit as the photo is, and the looks in a search come from steeper angles under whatever light the person walks in. I have not found the cause. The law carries the factor $g_{\rm walk} = \numgwalk$ because the error is costly in one direction only: a law that promises 7 where the score is 4 makes each such look count for little, and the search then needs five looks where two would do.
+
+\subsection{What the results say, and where the errors are}\label{sec:discussion}
+
+Each dependence of Table~\ref{tab:dependence} has a term in the model, a closed-form consequence in Section~\ref{sec:analysis}, and a figure that sets renders or the simulated vehicle against the term. Two terms rest on assumed numbers: the size of the smear (Fig.~\ref{fig:smear} tests only how the score answers a smear of given size) and the loss for a walking person. The planner uses the dependences: it flies to in front of faces, and it examines \numpeopleoverlow{} to \numpeopleoverhigh\,\% more people than the least any policy must (Proposition~\ref{prop:order}).
+
+Motion prediction brings less than I expected: with 16 people a median of \numpairextranopredict{} s on the same crowds (95\,\% interval \numpairextralonopredict{} to \numpairextrahinopredict{} s; the planner with prediction is sooner in \numpairsoonerpctnopredict\,\% of them, \numpairpnopredict). The cone is wide ($\pm\numalphamax^\circ$) and long at midday (Table~\ref{tab:cone}), a person walks at a tenth of the drone's speed, and the planner plans again every 5 s, so aiming at where the face is now is rarely aiming outside the cone. Prediction should matter more where the cone is small, at dusk in wind; that comparison was not run.
+
+The sources of error I know of, in the order I think they matter. (i) The walking factor is measured in the loop on few looks and has no explanation; it sets how many looks a search needs. (ii) The detection law treats people in a frame as independent and is too hopeful where detection falls off and for partly hidden people. (iii) The belief is too sure of ``not on the island'' (Section~\ref{sec:searchresults}); it guesses the crowd at $\bar N = \numnbar$ and does not remember whom it has examined: with 32 or 64 people it cannot conclude ``not on the island'' in the time allowed, because examined people come back into view as new ones. (iv) Exposure times and the shake of the line of sight are assumed, not measured, and they decide how hard dusk and wind are. (v) The ground is flat and 5\,\% of the Python world's sight lines disagree with the render. (vi) The faces are synthetic and the reference photo is a render of the same model, the best case for a face network; on photographs the separation would be lower and the cone smaller, by the same equations.

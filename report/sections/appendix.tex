@@ -1,0 +1,165 @@
+\section{Proofs}\label{app:proofs}
+
+\begin{proof}[Proof of Proposition~\ref{prop:cone}]
+(i) By \eqref{eq:AB} $n_e$ falls with $r$; $g_{\rm res}$ rises with $n_e$; $C_{\rm rel}$ falls with $r$; the other factors do not contain $r$.
+(ii) Up to $90^\circ$, $B$ grows with $\lvert\alpha\rvert$, so $n_e$ and $g_{\rm res}$ fall, and $g_{\rm pose}$ falls. Beyond $90^\circ$ $B$ shrinks again and $g_{\rm res}$ recovers, at the rate
+$\partial\ln g_{\rm res}/\partial\alpha = m_r\,(1 - g_{\rm res})\,B^2\lvert\cot\alpha\rvert/(A^2r^2 + B^2) \le m_r\lvert\cot\alpha\rvert$,
+while $\partial\ln g_{\rm pose}/\partial\alpha = -\alpha/\sigma_\alpha^2$. Since $m_r\,\sigma_\alpha^2 > 1$, the difference $m_r\lvert\cot\alpha\rvert - \alpha/\sigma_\alpha^2$ grows with $\alpha$ beyond $90^\circ$, so it is negative up to $\alpha_{\max}$ if it is negative there. With the fitted numbers it is: $\numyawcondlhs < \numyawcondrhs$.
+(iii) Only $g_{\rm pose}$ contains $\varepsilon$ once $r$ and $\alpha$ are fixed.
+\end{proof}
+
+\begin{proof}[Proof of Proposition~\ref{prop:look}]
+(i) Let $b$ say whether the look was garbage. Telling the drone $b$ can only add information, $b$ alone says nothing about the person, and a garbage score says nothing either, so $I \le (1-\eta)\,I_{\eta=0} \le (1-\eta)H(\pi)$.
+(ii) A score of separation $d_1 < d_2$ can be made from one of separation $d_2$ without knowing who the person is: multiply it by $d_1/d_2$ and add normal noise of variance $1 - (d_1/d_2)^2$. Processing a measurement cannot add information.
+(iii) $I$ is $\pi\,\mathrm{KL}(f_1\Vert\bar f) + (1-\pi)\,\mathrm{KL}(f_0\Vert\bar f)$ with $\bar f = \pi f_1 + (1-\pi)f_0$. With $f_1 - f_0 = (1-\eta)\,d'\,z\,\varphi(z) + O(d'^2)$, expanding the logarithms to second order leaves $\tfrac12\pi(1-\pi)\int (f_1 - f_0)^2/f_0$.
+(iv) The numerator of \eqref{eq:lr} is at most $(1-\eta)\varphi(0) + \eta q$ and the denominator at least $\eta q$; the same with the two exchanged.
+\end{proof}
+
+\begin{proof}[Proof of Proposition~\ref{prop:order}]
+Run the policy on the same crowd with every look answered as for a stranger, and let $\sigma_1, \sigma_2, \dots, \sigma_M$ be the people it looks at, in the order of their first looks. The true run is the same up to the first look at the missing person. Given the crowd and the policy's own randomness, the missing person is equally likely to be any of the $N$ people, so their place $J$ in the order satisfies $P(J = k) = P(M \ge k)/N \le 1/N$. An event of probability $p_s$ on which $J$ is as small as it can be therefore has $\mathrm E[J \mid \cdot\,] \ge (p_sN + 1)/2$.
+\end{proof}
+
+\section{Further figures}\label{app:figures}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.9\textwidth]{figures/screen.jpg}
+\caption{One moment of a search with the renderer in the loop, as the submitted video shows it. Left: map, drone path, wide footprint, tracks and probabilities. Top right: the rendered wide frame with the detector's box. Bottom right: the zoom look beside the reference photo; the score rules this person out.}\label{fig:screen}
+\end{figure}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.9\textwidth]{figures/pose.pdf}
+\caption{Angle to the face and head tilt. (a) $d'$ against the yaw of the camera off the face, for five camera elevations. (b) $d'$ against elevation, for four yaws. Points: campaign A at 24 or more eye pixels, means over the people rendered; curves: $g_{\rm pose}$ of \eqref{eq:factors} with the fitted numbers.}\label{fig:pose}
+\end{figure}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.5\textwidth]{figures/resolution.pdf}
+\caption{Range. Score separation $d'$ against the eye spacing in the frame, which is what range sets (top axis). Points: campaign A, mean over the people rendered, bars one standard error; crosses: renders at true ranges of 30, 60 and 120 m. Curves: \eqref{eq:dprime} with the fitted numbers.}\label{fig:resolution}
+\end{figure}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\textwidth]{figures/fog_light.pdf}
+\caption{Visibility and light. (a) $d'$ against range in three visibilities at midday. (b) $d'$ at dusk without smear, with the midday law dashed. Points: campaign A; curves: \eqref{eq:dprime}.}\label{fig:foglight}
+\end{figure}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\textwidth]{figures/smear.pdf}
+\caption{Robot velocity and wind. (a) $d'$ against the drone's speed across the line of sight during the exposure, at midday (1 ms) and dusk (8 ms), from three ranges. (b) $d'$ against wind for a hovering drone. Points: campaign A renders with the smear of \eqref{eq:ne} applied to the rendered image by the camera model and the result scored by the face network; curves: \eqref{eq:dprime}. The figure therefore tests how the score answers a smear of a given size, not the size itself.}\label{fig:smear}
+\end{figure}
+
+\begin{figure}[h]
+\centering
+\begin{minipage}[t]{0.44\textwidth}\centering
+\includegraphics[width=\textwidth]{figures/pixel.pdf}
+\caption{Gimbal pan and tilt. Where the centre of each fully visible person's outline falls in the rendered wide frame, relative to where the camera model (9.59)--(9.64) puts them.}\label{fig:pixel}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.52\textwidth}\centering
+\includegraphics[width=\textwidth]{figures/sight.pdf}
+\caption{Obstacles. Share of 2000 sight lines from a drone position to a face on which the Python world and the render agree, by distance and flight level.}\label{fig:sight}
+\end{minipage}
+\end{figure}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\textwidth]{figures/wind.pdf}
+\caption{Wind. (a) Tilt that holds a hover: \eqref{eq:tilt} and the simulated quadrotor. (b) Time to fly a 500 m path with two $60^\circ$ turns: the planner's flight-time model \eqref{eq:leg} and the simulated quadrotor in gusts.}\label{fig:wind}
+\end{figure}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\textwidth]{figures/conditions.pdf}
+\caption{Wind, visibility and light in the search itself, 16 people, \numexprunsbase{} searches per condition in the Python tier. (a) Time to name the missing person when they are on the island. (b) Time to conclude that they are not. Dots: medians; bars: quartiles, over the searches that end right.}\label{fig:conditions}
+\end{figure}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.9\textwidth]{figures/search_more.pdf}
+\caption{Two parts of the time to name the person, 16 people, midday, calm, clear, Python tier. (a) Time to the first detection of the missing person against the random-search law (13.12) and a sweep without overlap. (b) Time against how far from the launch point the person started, with the informed drone's bound \eqref{eq:tau} for the same run.}\label{fig:searchmore}
+\end{figure}
+
+\clearpage
+\section{Fitted numbers and every rendered search}\label{app:tables}
+
+\begin{table}[H]
+\centering\small
+\caption{The two sensor laws as fitted to the campaigns (\numfitpeople{} people). Tolerances are the ones set before the campaigns: 20\,\% of the measured separation, 0.1 in detection probability.}\label{tab:fit}
+\begin{tabular}{@{}llr@{\qquad}llr@{}}
+\toprule
+\multicolumn{3}{@{}l}{Face law \eqref{eq:ne}--\eqref{eq:factors}} & \multicolumn{3}{l}{Detection law \eqref{eq:pd}} \\
+\midrule
+largest separation & $d'_{\max}$ & \numdmax & box height at $P_D = \tfrac12$ & $h_{50}$ & \numhfifty{} px \\
+resolution & $n_{50}$,\ $m_r$ & \numnfifty{} px,\ \nummres & size & $a_h$ & \numah \\
+yaw & $\sigma_\alpha$,\ $\alpha_{\max}$ & $\numsigmaalpha^\circ$,\ $\numalphamax^\circ$ & contrast & $a_C$ & \numaC \\
+elevation & $\varepsilon_0$,\ $\sigma_\varepsilon$ & $\numepszero^\circ$,\ $\numsigmaeps^\circ$ & dusk & $a_L$ & \numaL \\
+fog & $a_f$ & \numaf & false boxes per frame & & \numfitfalserate \\
+light & $g_{\rm light}$ midday, dusk & \numgsun,\ \numgdusk & & & \\
+smear & $k_b$ & \numkblur & & & \\
+strangers' scores & $\mu_0$,\ $\sigma_0$ & \numfitmuzero,\ \numfitsigmazero & & & \\
+\midrule
+cells within tolerance & \multicolumn{2}{r@{\qquad}}{\numfitfacecellsok{} of \numfitfacecells{} (\numfitfacecellspct\,\%)} & cells within tolerance & \multicolumn{2}{r@{}}{\numfitdetcellsok{} of \numfitdetcells{} (\numfitdetcellspct\,\%)} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering\footnotesize\setlength{\tabcolsep}{3pt}
+\caption{Searches with the renderer and both networks in the loop, 16 people: the planned searches, with people walking, and three earlier ones on the first machine. Last two columns: the Python tier on the same crowd, \numloopdraws{} draws of the sensors (median and middle 80\,\% of the times of the draws that end the same way), and the share of those draws that were faster than the rendered search.}\label{tab:loop}
+\begin{tabular}{@{}lrllrrrrr@{}}
+\toprule
+ & crowd & conditions & answer & time (s) & looks & people looked at & Python tier (s) & position \\
+\midrule
+\rawinput{loop_table.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Code and how to run it}\label{app:code}
+
+The code is in one repository, submitted with this report. Everything in Python runs from \texttt{sim/} with the environment of \texttt{sim/requirements.txt}; the scripts that render need Unreal Engine 5.8 open on the level \texttt{L\_Roosevelt}. Search $k$ of a condition runs on the crowd of random seed $k$, $k = 1,\dots,\numexprunsbase$, which also seeds the sensors; the seed decides whether the missing person is in the crowd (probability 0.8) and who they are. The searches with the renderer in the loop use seeds 1 to 10 with the conditions of Table~\ref{tab:loop}.
+
+\begin{table}[H]
+\centering\small
+\caption{Constants of the belief, the planner and the experiments, as set in \texttt{sim/model/params.py}. The numbers of the two sensor laws are in Table~\ref{tab:fit} and those of the vehicle and cameras in Section~\ref{sec:models}.}\label{tab:constants}
+\begin{tabular}{@{}lr@{\qquad}lr@{}}
+\toprule
+Belief & & Planner & \\
+\midrule
+prior of ``not on the island'' $\pi_0$ & 0.2 & milestones kept, redrawn at each plan & 200, 200 \\
+crowd the drone expects $\bar N$ & 30 & neighbours per milestone $k_{\max}$ & 12 \\
+level at which it decides & 0.99 & longest roadmap segment $L$ & 150 m \\
+left in a cell by one pass (rule 2) & 5\,\% & new plan at least every & 5 s \\
+track folded back when unseen for & 6 s & a plan in flight is replaced by one & 1.5 times better \\
+detection joined to a track within (s.d.) & 3 m & a look is worth taking from $d_0$ & 3 \\
+garbage looks $\eta$ & 0.02 & no hover within, no look beyond & 30 m, 150 m \\
+box counts from detector score & 0.6 & one look $t_d$; gimbal slew & 2 s; $90^\circ$/s \\
+wide frames per second & 2 & a search stops undecided after & 1800 s \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+
+\begin{center}\small
+\begin{tabular}{@{}lp{0.5\textwidth}@{}}
+\toprule
+Step & Command \\
+\midrule
+Survey data, meshes, the Python world & \texttt{geo/fetch\_osm.py}, \texttt{geo/fetch\_open\_data.py}, \texttt{geo/build\_meshes.py} \\
+World against render & \texttt{tests/verify\_geometry.py}, \texttt{tests/verify\_los.py} \\
+Crowd file & \texttt{world/crowd.py -{}-seed 1 -{}-n 16} \\
+Campaign A (faces), campaign B (detector) & \texttt{campaigns/campaign\_a\_faces.py}, \texttt{campaigns/campaign\_b\_detector.py} \\
+Fit of the two laws & \texttt{model/fit\_sensors.py} \\
+Quadrotor against its flight-time model & \texttt{tests/test\_quadrotor.py} \\
+One search, Python tier & \texttt{model/search.py -{}-seed 3 -{}-n 16 -{}-trace} \\
+All experiments, Python tier & \texttt{model/experiments.py -{}-runs 300} \\
+One search, renderer in the loop & \texttt{campaigns/closed\_loop.py -{}-seed 1 -{}-n 16} \\
+Numbers, closed forms checked against the code & \texttt{report/src/analysis\_numbers.py}, \texttt{report/src/report\_numbers.py} \\
+Figures & \texttt{report/src/make\_figures.py} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+{\sloppy The model is in \texttt{sim/model/}: \texttt{params.py} (every number), \texttt{sensors.py} (the two laws), \texttt{quadrotor.py} (dynamics and controller), \texttt{belief.py}, \texttt{planner.py} and \texttt{search.py} (the loop). Every number in this report is written by the two scripts in \texttt{report/src/} from the model's parameters and the result files; \texttt{analysis\_numbers.py} also evaluates each closed form of Section~\ref{sec:analysis} against the simulation's own functions and stops if one disagrees.\par}

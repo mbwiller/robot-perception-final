@@ -158,7 +158,7 @@ def fig_resolution(rows):
     spot = sorted(cell(rows, block="spot"), key=lambda r: float(r["range_m"]))
     for rg in sorted({float(r["range_m"]) for r in spot}):
         sel = cell(spot, range_m=rg)
-        points(ax, [float(sel[0]["n_e0"])], [stat(sel)], INK, "x", label="rendered at 30, 60, 120 m" if rg == 30.0 else None)
+        points(ax, [float(sel[0]["n_e0"])], [stat(sel)], INK, "x", label="at true range" if rg == 30.0 else None)
     ax.set_xscale("log")
     ax.set_xticks([3, 6, 12, 24, 48, 96], labels=["3", "6", "12", "24", "48", "96"])
     ax.minorticks_off()
@@ -572,8 +572,8 @@ def fig_search(rows):
         print("search           skipped: no experiment results, or report/src/analysis_numbers.py not run yet")
         return
     T = json.loads(an.read_text())["time"]
-    fig, ax = plt.subplots(2, 2, figsize=(6.9, 4.9))
-    (a, b), (c, d) = ax
+    fig, (a, b) = plt.subplots(1, 2, figsize=(6.9, 2.3))             # the report's main figure
+    fig2, (c, d) = plt.subplots(1, 2, figsize=(6.9, 2.3))            # first sight and distance: the appendix
     note = {}
     # (a) the planner and the baselines
     t_end = P.t_max
@@ -630,7 +630,7 @@ def fig_search(rows):
     c.set_xlabel("time since launch (s)")
     c.set_ylabel("share of runs, missing person detected")
     c.legend(loc="lower right", handletextpad=0.4, borderaxespad=0.3)
-    c.text(0.0, 1.03, "(c)", transform=c.transAxes, fontsize=8, va="bottom")
+    c.text(0.0, 1.03, "(a)", transform=c.transAxes, fontsize=8, va="bottom")
     note["first_sight"] = {"runs": there, "seen": len(seen), "median_s": float(np.median(seen)), "mean_s": float(seen.mean()),
                            "random_search_mean_s": 1.0 / T["gamma"]}
     # (d) how far away the person started
@@ -649,9 +649,11 @@ def fig_search(rows):
     d.set_xlabel("person's distance from launch at the start (m)")
     d.set_ylabel("time to name the person (s)")
     d.legend(loc="lower right", handletextpad=0.2, borderaxespad=0.3)
-    d.text(0.0, 1.03, "(d) 16 people, one mark per run", transform=d.transAxes, fontsize=8, va="bottom")
-    fig.subplots_adjust(wspace=0.3, hspace=0.48)
+    d.text(0.0, 1.03, "(b) 16 people, one mark per run", transform=d.transAxes, fontsize=8, va="bottom")
+    fig.subplots_adjust(wspace=0.3)
+    fig2.subplots_adjust(wspace=0.3)
     finish(fig, "search", note)
+    finish(fig2, "search_more", {"runs": note["first_sight"]["runs"]})
 
 
 def fig_conditions(rows):
@@ -665,13 +667,16 @@ def fig_conditions(rows):
         return
     fig, (a, b) = plt.subplots(1, 2, figsize=(6.9, 2.3), sharey=True)
     note = {}
-    a.set_xlim(0.0, 800.0)
+    top = max([np.percentile([r["time"] for r in rs if r["target"] is not None and r["outcome"] == "right"] or [0.0], 75) for _, _, rs in have])
+    a.set_xlim(0.0, max(800.0, 100.0 * math.ceil(1.18 * top / 100.0)))    # room for the slowest condition and its label
     b.set_xlim(0.0, 2000.0)
     for i, (k, lab, rs) in enumerate(have):
         y = len(have) - 1 - i
         note[k] = {"runs": len(rs), "right": round(sum(r["outcome"] == "right" for r in rs) / len(rs), 3)}
         for ax, sel, col, key in ((a, [r["time"] for r in rs if r["target"] is not None and r["outcome"] == "right"], CAT[0], "there"),
                                   (b, [r["time"] for r in rs if r["target"] is None and r["outcome"] == "right"], CAT[1], "not_there")):
+            if not sel:
+                ax.text(0.03 * ax.get_xlim()[1], y, "never within %.0f s" % P.t_max, va="center", ha="left", fontsize=7, color=INK)
             if sel:
                 q = np.percentile(sel, [25, 50, 75])
                 ax.plot([q[0], q[2]], [y, y], color=col, lw=1.6, solid_capstyle="round", zorder=3)

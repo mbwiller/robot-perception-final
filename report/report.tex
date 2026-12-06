@@ -1,0 +1,87 @@
+% =====================================================================================================
+%  Finding One Face in a Crowd -- Robot Perception final project report (task M10)
+%  Compile, from report/:   pdflatex report && pdflatex report
+%  Numbers:  numbers.tex         written by src/analysis_numbers.py (model parameters, closed forms, experiments)
+%            numbers_report.tex  written by src/report_numbers.py   (sensor fits, searches with Unreal in the loop)
+%  Figures:  figures/*.pdf       drawn by src/make_figures.py and src/report_numbers.py
+%  No number in the text is typed by hand unless it is a constant of the model (MODEL_SPEC.md).
+% =====================================================================================================
+\documentclass[11pt,letterpaper]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[sc]{mathpazo}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb,amsthm,bm}
+\usepackage{graphicx,xcolor,booktabs,array,enumitem}
+\usepackage[font=small,labelfont=bf,skip=4pt]{caption}
+\usepackage{cite,float}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit}
+\definecolor{link}{RGB}{20,60,140}
+\usepackage[colorlinks=true,linkcolor=link,citecolor=link,urlcolor=link]{hyperref}
+
+\makeatletter
+\renewcommand\section{\@startsection{section}{1}{\z@}{-2.2ex \@plus -0.8ex \@minus -.2ex}{0.9ex \@plus .2ex}{\normalfont\large\bfseries}}
+\renewcommand\subsection{\@startsection{subsection}{2}{\z@}{-1.6ex \@plus -0.8ex \@minus -.2ex}{0.5ex \@plus .2ex}{\normalfont\normalsize\bfseries}}
+\renewcommand\paragraph{\@startsection{paragraph}{4}{\z@}{1.0ex \@plus .4ex \@minus .2ex}{-0.8em}{\normalfont\normalsize\bfseries}}
+\makeatother
+\setlist{nosep,leftmargin=1.5em}
+\setlength{\textfloatsep}{10pt plus 2pt minus 2pt}\setlength{\floatsep}{8pt}\setlength{\intextsep}{8pt}
+\renewcommand{\topfraction}{0.9}\renewcommand{\bottomfraction}{0.8}\renewcommand{\textfraction}{0.08}
+\renewcommand{\floatpagefraction}{0.8}
+\newtheorem{proposition}{Proposition}
+\renewcommand{\qedsymbol}{$\blacksquare$}
+\newcommand{\T}{\mathsf{T}}
+% extra time of a condition against its base, with its interval (numbers.tex), or a dash when there are too few pairs
+\newcommand{\pairs}[1]{\ifcsname numpairextra#1\endcsname $\csname numpairextra#1\endcsname$ ($\csname numpairextralo#1\endcsname$ to $\csname numpairextrahi#1\endcsname$)\else --\fi}
+\makeatletter\newcommand{\rawinput}[1]{\@@input #1 }\makeatother   % \input that works inside a tabular
+
+\input{numbers}
+\input{numbers_report}
+
+% Where the video is. Set this before the report is submitted.
+\newcommand{\videolink}{\textbf{[link to the video: to be added]}}
+
+\begin{document}
+
+\begin{titlepage}
+\centering
+\vspace*{0.3cm}
+{\large CEE/MAE 5810 \& ECE 5240, Robot Perception\\[2pt] Cornell University, Fall 2026\par}
+\vspace{0.3cm}
+{\small Final Project Report\par}
+\vspace{0.8cm}
+{\LARGE\bfseries Finding One Face in a Crowd\par}
+\vspace{0.55cm}
+{\Large An information-driven drone search for a missing person,\\[3pt] with two neural networks modelled as sensors\par}
+\vspace{0.8cm}
+{\large Matthew Willer\par}
+\vspace{0.35cm}
+{\small Team: Matthew Willer and Johnpaul Okafor. The renders of the two measurement campaigns and the searches with the renderer in the loop on the second machine were run by Johnpaul Okafor, who also made the walking animation. The models, the planner, the analysis and this report are my own.\par}
+\vspace{0.6cm}
+{\large December 7, 2026\par}
+\vspace{0.6cm}
+\begin{minipage}{0.92\textwidth}\small
+\begin{center}\textbf{Abstract}\end{center}\vspace{-4pt}
+\noindent A quadrotor searches the south of Roosevelt Island for one missing person among a walking crowd. It starts with a map, one reference photo and no knowledge of where anybody is. A wide camera with a person detector shows where people are; a zoom camera with a face network can say who somebody is, but only from in front of their face, near enough and in a sharp frame. The objective is classification, posed as the textbook's treasure hunt with two extensions: the targets move, and what a measurement is worth depends on the direction it is taken from. The two networks are modelled as sensors, a Bernoulli detection law and a Gaussian score law whose separation $d'$ depends on range, angle to the face, the drone's motion, wind, light and visibility. Both are fitted to \numfitrows{} rendered images of \numfitpeople{} synthetic people: the face law is within 20\,\% of the measured separation in \numfitfacecellsok{} of the \numfitfacecells{} grid cells where a look is worth taking, the detection law within 0.1 in \numfitdetcellsok{} of \numfitdetcells, short of the 90\,\% set as its test. From the models I derive the set of positions from which a look is worth taking (a cone that turns and moves with the person, with a closed-form reach), bounds on what one look can prove and on the time any policy needs, and the vehicle's limits in wind. The planner is an information roadmap that maximises expected entropy reduction per second of flight. In simulation with the sensors drawn from these laws, over \numexprunsbase{} random crowds of 16, it names the missing person in \numexpnamedbase\,\% of the searches in which they are there, in a median of \numexpmedianbase{} s, against \numexpnamednearest\,\% and \numexpmediannearest{} s for going to the nearest person first, and it concludes ``not on the island'' in \numexpabsentbase\,\% of the crowds without them, which the baselines do in at most \numexpabsentroute\,\%. \numloopsentence
+\end{minipage}
+\vfill\vspace{0.4cm}
+\begin{minipage}{0.92\textwidth}\small\raggedright
+\textbf{Media submitted with this report.} (i) A video of one search with the renderer in the loop: \videolink. Each frame shows the map with the drone's path and the people it is tracking, the wide camera with the detector's boxes, the latest zoom look beside the reference photo with its score, and the probabilities. (ii) The figures of this report, drawn by the code. (iii) The code of the model, the simulation, the experiments and the figures. All faces are synthetic.
+\end{minipage}
+\vspace{0.3cm}
+\end{titlepage}
+
+\input{sections/intro}
+\input{sections/models}
+\input{sections/analysis_body}
+\input{sections/procedure}
+\input{sections/results}
+\input{sections/conclusion}
+\input{sections/references}
+\clearpage
+\appendix
+\input{sections/appendix}
+
+\end{document}

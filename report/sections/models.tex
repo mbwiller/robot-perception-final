@@ -1,0 +1,112 @@
+\section{Models and method}\label{sec:models}
+
+\subsection{Scenario}
+
+The inertial frame has its origin at Cornell Tech, $x$ along the island towards its north end, $y$ towards Manhattan and $z$ up. The search area $\mathcal W$ is the island south of the Queensboro Bridge: \numsearcharea{} m$^2$ of ground with \numpathkm{} km of mapped paths, \numworldbuildings{} buildings up to 86 m tall and \numworldtrees{} trees. $N$ people walk the paths. The hidden variable is $X \in \{0, 1, \dots, N\}$: which of them is the person on the reference photo, with $X = 0$ for ``not on the island'', $P(X{=}0) = \pi_0 = \numpizero$. The conditions are $\Lambda = (w, V, \text{light})$: mean wind speed $w$ of 0, 5 or 10 m/s, meteorological visibility $V$ of 10 km, 1 km or 300 m, and midday or dusk. The drone takes off from a lawn near the middle of the area. It may fly at 20, 30 or 40 m above the ground, 3 m clear of every roof and tree top, and may not hover and look from closer than 30 m, on the ground, to a person it has detected. A search ends when the drone names a person, says ``not on the island'', or \numtmax{} s have passed.
+
+\begin{figure}[t]
+\centering\small
+\begin{tikzpicture}[box/.style={draw, rounded corners=1.5pt, align=center, inner sep=3.5pt, minimum height=9mm}, >={Stealth[length=2mm]}]
+\node[box] (wide) at (0,0) {Wide camera $+$\\ person detector, $P_D$};
+\node[box] (zoom) at (4.6,0) {Zoom camera $+$\\ face network, $d'$};
+\node[draw, densely dashed, rounded corners=2pt, inner sep=5pt, fit=(wide)(zoom)] (cams) {};
+\node[box] (scene) at (2.3,1.9) {People walking the paths (one Markov chain each);\ \ wind, light, visibility};
+\node[box] (belief) at (2.3,-2.0) {Belief $\pi_0,\ \pi_j,\ u_c,\ \lambda_c$ (Bayes' rule)};
+\node[box] (plan) at (8.6,-2.0) {Planner: information\\ roadmap, nats per second};
+\node[box] (quad) at (8.6,0) {Quadrotor and\\ gimbal in wind};
+\draw[->] (scene) -- (scene |- cams.north);
+\draw[->] (wide.south) -- node[left, pos=0.62]{\footnotesize where people are\ } (wide.south |- belief.north);
+\draw[->] (zoom.south) -- node[right, pos=0.62]{\footnotesize \ who a person is} (zoom.south |- belief.north);
+\draw[->] (belief) -- (plan);
+\draw[->] (plan) -- node[right]{\footnotesize path, then a look} (quad);
+\draw[->] (quad) -- node[above]{\footnotesize pose} (cams.east);
+\end{tikzpicture}
+\caption{The perception loop. The wide camera says where people are, the zoom camera who they are; the belief over ``who and where'' decides where the drone flies and whom it looks at next.}\label{fig:loop}
+\end{figure}
+
+\subsection{The robot: a quadrotor with a gimballed camera}
+
+The vehicle is the quadrotor of textbook \S7.2.2 with the mass and limits of a DJI Matrice 300 RTK carrying a Zenmuse H20 \cite{djim300,djih20}. With body velocity $\mathbf v_B$, body rates $\boldsymbol\omega$, total thrust $u_1$ and body moments $u_2, u_3, u_4$, the Newton--Euler equations (7.32)--(7.33) are
+\begin{equation}\label{eq:quad}
+m\dot{\mathbf v}_B + \boldsymbol\omega\times m\mathbf v_B = \mathbf f_{\rm gravity} + [0\ \ 0\ \ u_1]^{\T} + \mathbf f_{\rm wind},\qquad
+\mathbf J\dot{\boldsymbol\omega} + \boldsymbol\omega\times\mathbf J\boldsymbol\omega = [u_2\ \ u_3\ \ u_4]^{\T},
+\end{equation}
+with the kinematics (7.29)--(7.31) for position and roll, pitch and yaw. Wind $\boldsymbol\upsilon$ enters as in the textbook: the velocity relative to the air is $\mathbf v_r = \mathbf v_I - \boldsymbol\upsilon$ (7.16), and the drag $\tfrac12\rho\,C_DS\,\lVert\mathbf v_r\rVert^2$ (7.36) acts along $-\mathbf v_r$. The numbers are $m = 7.0$ kg, $\mathbf J = \mathrm{diag}(0.25, 0.25, 0.40)$ kg\,m$^2$, a tilt limit of $30^\circ$, and $C_DS = 0.122$ m$^2$, the value at which a $30^\circ$ tilt gives the aircraft's listed top speed of 23 m/s. The wind is its mean plus a first-order gust with a standard deviation of 20\,\% of the mean and a time constant of 3 s.
+
+The textbook gives no controller. I use a cascade designed on the hover linearisation of Example~7.4, (7.41)--(7.42): a position loop (natural frequency 1.5 rad/s, damping 1) turns position and velocity error into a wanted roll and pitch within the tilt limit, an attitude loop (12 rad/s, damping 0.8) turns attitude error into the moments, thrust holds the altitude, and yaw follows the direction of travel. The equations are integrated at 5 ms.
+
+The planner does not integrate \eqref{eq:quad}. It uses a flight-time model derived from it in Section~\ref{sec:quad}: cruise at airspeed $v_a = 15$ m/s, accelerate and brake at $a = 3$ m/s$^2$, so that a leg of length $D$ flown from hover to hover at ground speed $v_g$ takes
+\begin{equation}\label{eq:leg}
+T(D) = \begin{cases} D/v_g + v_g/a, & D \ge v_g^2/a,\\ 2\sqrt{D/a}, & \text{otherwise,}\end{cases}
+\qquad v_g = \bar{\boldsymbol\upsilon}\cdot\mathbf e + \sqrt{v_a^2 - \lVert\bar{\boldsymbol\upsilon}_\perp\rVert^2}
+\end{equation}
+for a leg of direction $\mathbf e$ in mean wind $\bar{\boldsymbol\upsilon}$. The simulated vehicle then flies the chosen path with the full dynamics.
+
+Both cameras sit on one stabilised gimbal and point the same way. With pan $\psi$ and tilt $\phi$ the camera frame is reached as in Example~9.8 by the rotations (9.59), a point at relative position (9.61)--(9.62) projects to the image by (9.63)--(9.64), and the field of view $\mathcal S(\mathbf x)$ of Definition~9.1 is the set of points that project inside the sensor. A point is in line of sight (9.72) if the segment to it meets no building, tree crown or trunk. The gimbal slews at $90^\circ$/s. The \emph{wide camera} (4.5 mm, $70.5^\circ \times 55.8^\circ$, processed at $2028 \times 1520$ pixels of $\iota_w = 697$ $\mu$rad) points along the track and $35^\circ$ below the horizon and takes two frames a second. The \emph{zoom camera} ($5184 \times 3888$ pixels, focal length up to 120 mm) has pixels of $\iota = 12.0$ $\mu$rad and a field of view of $3.55^\circ \times 2.66^\circ$, a window of 3.1 m by 2.3 m at 50 m. A \emph{look} is one zoom frame taken from a hover and aimed at one person; with settling it takes $t_d = \numtlook$ s.
+
+\subsection{The wide camera as a detection sensor}
+
+A pretrained person detector (YOLOX-s \cite{ge2021}) runs on every wide frame. I model each person in each frame as a Bernoulli measurement (9.46): a person inside $\mathcal S$ of whom the share $\nu$ is in line of sight is detected with probability
+\begin{equation}\label{eq:pd}
+P_D = \Phi\Big(a_h\ln\frac{\nu\,h}{h_{50}} + a_C\ln C_{\rm rel}(r,V) - a_L\,\mathbf 1[\text{dusk}]\Big),\qquad
+h = \frac{H_T\cos\varepsilon + D_T\sin\varepsilon}{\iota_w\,r},
+\end{equation}
+and $P_D = 0$ outside the field of view. Here $\Phi$ is the standard normal distribution function, as for a thresholded signal (13.16); $h$ is the height in pixels of a person of height $H_T = 1.7$ m and depth $D_T = 0.3$ m seen from slant range $r$ and elevation $\varepsilon$; and
+\begin{equation}\label{eq:crel}
+C_{\rm rel}(r,V) = \frac{1}{1 + K_s\,(e^{\beta r} - 1)},\qquad \beta = \frac{3.912}{V},
+\end{equation}
+is the contrast left after range $r$ in air of visibility $V$ (Koschmieder's law \cite{koschmieder1924}, with sky-to-background ratio $K_s = \numKs$ as in the midterm). The detector also returns false boxes, modelled as a Poisson number per frame. A detection gives a position on the ground: the centre of the box, projected to a plane 0.85 m above the ground.
+
+\subsection{The zoom camera and face network as an identification sensor}
+
+A look at person $j$ from slant range $r$, yaw $\alpha$ off the direction the face points and elevation $\varepsilon$ above it sees the eyes
+\begin{equation}\label{eq:ne}
+n_e = \frac{b_e}{\iota_{\rm eff}\,r},\qquad
+\iota_{\rm eff}^2 = \iota^2 + k_b^2\Big[(\omega t_e)^2 + \Big(\frac{v_\perp t_e}{r}\Big)^2\Big],\qquad \omega = \omega_0\,(1 + w/5)
+\end{equation}
+pixels apart. Here $b_e = 63$ mm is the distance between the eyes, $t_e$ the exposure time (1 ms at midday, 8 ms at dusk), $\omega$ the shake rate of the line of sight in wind $w$ ($\omega_0 = 0.011$ rad/s), and $v_\perp$ the speed of camera and face relative to each other across the line of sight; smear along one direction counts $k_b$ times as much as a pixel of the same length. With the drone hovering, $v_\perp = v_T\lvert\sin\alpha\rvert$ for a person walking at $v_T$.
+
+A pretrained face network (ArcFace \cite{deng2019}, in the InsightFace implementation \cite{insightface}) returns the cosine similarity $s$ between the face in the look and the reference photo. Scaled by the mean and spread of strangers' scores, $z = (s - \mu_0)/\sigma_0$, I model the score as normal with unit variance, with mean 0 for a stranger and mean
+\begin{equation}\label{eq:dprime}
+d' = d'_{\max}\; g_{\rm res}(n_e)\; g_{\rm pose}(\alpha,\varepsilon)\; C_{\rm rel}(r,V)^{a_f}\; g_{\rm light}\; g_{\rm walk}
+\end{equation}
+for the person on the photo: the separation of signal detection theory \cite{green1966}. Its factors are
+\begin{equation}\label{eq:factors}
+g_{\rm res} = \frac{1}{1 + (n_{50}/n_e)^{m_r}},\qquad
+g_{\rm pose} = \exp\!\Big(-\frac{\alpha^2}{2\sigma_\alpha^2} - \frac{(\varepsilon-\varepsilon_0)^2}{2\sigma_\varepsilon^2}\Big)\quad \text{for } \lvert\alpha\rvert < \alpha_{\lim}(\varepsilon),
+\end{equation}
+and $g_{\rm pose} = 0$ beyond the yaw limit $\alpha_{\lim}$, which is $\alpha_{\max} = \numalphamax^\circ$ up to $30^\circ$ of elevation and falls to $80^\circ$ at $60^\circ$: from above and behind the ear there is no face to find. $g_{\rm light}$ is \numgsun{} at midday and \numgdusk{} at dusk, and $g_{\rm walk}$ is \numgwalk{} for a person who walks and 1 for one who stands (Section~\ref{sec:loopresults} says where this factor comes from). A look finds a face at all with a probability $P_F$ that is 1 from 4 eye pixels up and within $100^\circ$ of face-on and falls to 0 by 2 pixels or $150^\circ$; a look without a face says nothing about who the person is.
+
+\paragraph{One look cannot decide.} With probability $\eta = \numepsout$ a look is garbage (the wrong head in the crop, a corrupted frame) and its score is drawn flat over the whole score range, with density $q$ in units of $z$, whoever the person is. A score $z$ from a look of separation $d'$ then multiplies the odds that $j$ is the missing person by
+\begin{equation}\label{eq:lr}
+\ell(z) = \frac{f_1(z)}{f_0(z)},\qquad f_1 = (1-\eta)\,\varphi(z - d') + \eta q,\qquad f_0 = (1-\eta)\,\varphi(z) + \eta q ,
+\end{equation}
+with $\varphi$ the standard normal density.
+
+\subsection{The targets and the belief}
+
+\paragraph{How people move.} Each person is a Markov chain (8.9) on the path network: they walk at a constant speed drawn uniformly from 1.1 to 1.6 m/s, and at a junction take the next path with probability proportional to $e^{2.5\cos\Delta\theta}$ for a turn of $\Delta\theta$, turning back only at a dead end. The face points along the direction of walking, with a head yaw of $10^\circ$ standard deviation. The drone knows these statistics and nobody's route. To predict, it cuts the paths into 5 m cells with two directions of travel and pushes probability through them with the same transition rule, the density propagation (8.10) restricted to the paths.
+
+\paragraph{What the drone believes.} The drone does not know $N$, so its hypotheses about $X$ are: not on the island; the missing person is tracked person $j$; and not yet seen, in path cell $c$. Their probabilities $\pi_0$, $\pi_j$ and $u_c$ sum to one. A second map $\lambda_c$ holds the expected number of strangers not yet seen in each cell. At the start $u_c$ is $1 - \pi_0$ times the cell's share of the path length and $\lambda_c$ is $\bar N = \numnbar$ times that share: the drone has no last-seen position and guesses the crowd at 30. Everything after that is Bayes' rule (9.44)--(9.45), applied measurement after measurement as in (14.10)--(14.11):
+\begin{enumerate}
+\item \emph{Time passes.} $u$, $\lambda$ and every track move along the paths by the motion model. A track is a probability over the cell and direction of one person, corrected by each detection (the forward recursion of a hidden Markov chain).
+\item \emph{A wide frame shows nobody new in cell $c$.} With $p_c$ the detection probability \eqref{eq:pd} there, $u_c \leftarrow u_c(1 - p_c)$ and $\lambda_c \leftarrow \lambda_c(1 - p_c)$. Frames moments apart are not independent tries, so one pass leaves at least 5\,\% of what was in a cell.
+\item \emph{A wide frame shows a new person in cell $c$.} A track is created with weight $u_c\,p_c/(\lambda_c\,p_c + \kappa_c)$, where $\kappa_c$ is the false-detection rate for the cell. At the start this is $(1-\pi_0)/\bar N$ wherever the person is found: the prior of one among about 30.
+\item \emph{A look at track $j$ returns $z$.} $\pi_j \leftarrow \pi_j\,\ell(z)$ with \eqref{eq:lr}.
+\item All probabilities are rescaled to sum to one.
+\end{enumerate}
+A track that has not been detected for 6 s is folded back into $u$ and $\lambda$ with its probability. The drone names $j$ when $\pi_j \ge 0.99$ and says ``not on the island'' when $\pi_0 \ge 0.99$, a likelihood-ratio rule (14.4) with measurements taken until the level is met. As a graphical model this is the network of Fig.~9.5 of the textbook: $X$ is a parent of every score $z_k$ together with the pose, range, wind, light and visibility of look $k$, and each person's path position is a parent of their detections.
+
+\subsection{The planner: an information roadmap}
+
+\paragraph{What a move is worth.} The measure is the expected entropy reduction (14.13) with (14.16). For a look at track $j$ it is the information $I(\pi_j, d')$ between ``$j$ is the missing person'' and the score, computed from \eqref{eq:lr}. For the wide frames taken along a path it is, for each cell in view, the information between ``the missing person is in $c$, unseen'' and ``a new person is detected there or not'', summed over cells and frames, with $u$ thinned as the path goes so that nothing is counted twice.
+
+\paragraph{The roadmap.} The free configuration space $\mathcal C_{\rm free}$ (24.7) is the three flight levels less everything within 3 m of a roof or tree top. Following Algorithm~24.1, $K = 400$ milestones are sampled from the hybrid density (24.19): half uniformly over $\mathcal C_{\rm free}$ and kept for the whole search, half where information is expected (24.17)--(24.18), which here means in front of unresolved people, \emph{where they will be when the drone arrives}, and within sight of ground not yet seen; these are redrawn at every plan. Each milestone is joined to its nearest $k_{\max} = 12$ within $L = 150$ m by straight collision-free segments (24.21)--(24.22), across the three levels, and shortest flight times follow from Dijkstra's algorithm with \eqref{eq:leg} as edge length.
+
+\paragraph{The choice.} Among all roadmap paths $\mathcal P$ from the current position, each optionally ending in a look at one track $j$ from the last milestone, the drone flies the one that maximises information per second,
+\begin{equation}\label{eq:rate}
+\max_{\mathcal P,\,j}\ \frac{I_{\rm wide}(\mathcal P) + P_{\rm aim}\,I\big(\pi_j,\ d'_j(\mathbf x_{\rm end}, t_{\rm arr})\big)}{T(\mathcal P) + t_{\rm slew} + t_d},
+\end{equation}
+where $P_{\rm aim}$ is the probability that the wide camera detects $j$ on arrival, which a look needs to aim by. It plans again after every look, when a new person is detected and every 5 s, and changes a plan in flight only for one 1.5 times better. The textbook's criterion (24.27) is a weighted difference of distance and information with weights chosen by hand. A path that maximises the ratio \eqref{eq:rate} also maximises information less $R^*$ times flight time, where $R^*$ is the best rate achievable, so \eqref{eq:rate} is (24.27) with the weight set by the problem.
+
+\paragraph{Baselines.} (i) \emph{Fixed route}: a lawnmower pattern at 30 m; the drone looks at whoever is best placed from the route and never leaves it. (ii) \emph{Nearest person first}: the drone flies to 40 m in front of the nearest unresolved track, and follows the fixed route when there is none. (iii) \emph{No motion prediction}: the planner above, aiming at where each face is now and not where it will be on arrival.

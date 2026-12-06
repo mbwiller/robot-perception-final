@@ -36,3 +36,8 @@ __pycache__/
 /sim/ue/RooseveltSearchSim/Binaries/
 /sim/ue/RooseveltSearchSim/Build/
 /sim/data/looks/
+
+# LaTeX by-products
+/report/*.aux
+/report/*.log
+/report/*.out
