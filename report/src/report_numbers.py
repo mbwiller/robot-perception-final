@@ -257,7 +257,7 @@ def loops(draws, workers):
         py_txt = "%.0f (%.0f--%.0f)" % (p["median"], p["lo"], p["hi"]) if "median" in p else "--"
         pos = ("%.0f\\,\\%%" % (100 * p["pct"])) if "pct" in p else "--"
         rows.append("%s & %d & %s & %s & %.0f & %d & %d & %s & %s \\\\" % (
-            who, r["seed"], condition_words(c), answer, r["time"], r["looks"], r.get("people_looked", 0), py_txt, pos))
+            who, r["seed"], condition_words(c).replace("midday, visibility", "visibility"), answer, r["time"], r["looks"], r.get("people_looked", 0), py_txt, pos))
     (ROOT / "loop_table.tex").write_text("\n".join(rows) + "\n")
 
     j5 = [x for x in placed if x[0]["_j5"]]

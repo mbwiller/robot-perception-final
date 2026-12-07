@@ -10,9 +10,9 @@ The inertial frame has its origin at Cornell Tech, $x$ along the island towards 
 \node[box] (wide) at (0,0) {Wide camera $+$\\ person detector, $P_D$};
 \node[box] (zoom) at (4.6,0) {Zoom camera $+$\\ face network, $d'$};
 \node[draw, densely dashed, rounded corners=2pt, inner sep=5pt, fit=(wide)(zoom)] (cams) {};
-\node[box] (scene) at (2.3,1.9) {People walking the paths (one Markov chain each);\ \ wind, light, visibility};
-\node[box] (belief) at (2.3,-2.0) {Belief $\pi_0,\ \pi_j,\ u_c,\ \lambda_c$ (Bayes' rule)};
-\node[box] (plan) at (8.6,-2.0) {Planner: information\\ roadmap, nats per second};
+\node[box] (scene) at (2.3,1.65) {People walking the paths (one Markov chain each);\ \ wind, light, visibility};
+\node[box] (belief) at (2.3,-1.75) {Belief $\pi_0,\ \pi_j,\ u_c,\ \lambda_c$ (Bayes' rule)};
+\node[box] (plan) at (8.6,-1.75) {Planner: information\\ roadmap, nats per second};
 \node[box] (quad) at (8.6,0) {Quadrotor and\\ gimbal in wind};
 \draw[->] (scene) -- (scene |- cams.north);
 \draw[->] (wide.south) -- node[left, pos=0.62]{\footnotesize where people are\ } (wide.south |- belief.north);
@@ -42,7 +42,7 @@ T(D) = \begin{cases} D/v_g + v_g/a, & D \ge v_g^2/a,\\ 2\sqrt{D/a}, & \text{othe
 \end{equation}
 for a leg of direction $\mathbf e$ in mean wind $\bar{\boldsymbol\upsilon}$. The simulated vehicle then flies the chosen path with the full dynamics.
 
-Both cameras sit on one stabilised gimbal and point the same way. With pan $\psi$ and tilt $\phi$ the camera frame is reached as in Example~9.8 by the rotations (9.59), a point at relative position (9.61)--(9.62) projects to the image by (9.63)--(9.64), and the field of view $\mathcal S(\mathbf x)$ of Definition~9.1 is the set of points that project inside the sensor. A point is in line of sight (9.72) if the segment to it meets no building, tree crown or trunk. The gimbal slews at $90^\circ$/s. The \emph{wide camera} (4.5 mm, $70.5^\circ \times 55.8^\circ$, processed at $2028 \times 1520$ pixels of $\iota_w = 697$ $\mu$rad) points along the track and $35^\circ$ below the horizon and takes two frames a second. The \emph{zoom camera} ($5184 \times 3888$ pixels, focal length up to 120 mm) has pixels of $\iota = 12.0$ $\mu$rad and a field of view of $3.55^\circ \times 2.66^\circ$, a window of 3.1 m by 2.3 m at 50 m. A \emph{look} is one zoom frame taken from a hover and aimed at one person; with settling it takes $t_d = \numtlook$ s.
+Both cameras sit on one stabilised gimbal and point the same way. With pan $\psi$ and tilt $\phi$ the camera frame is reached as in Example~9.8 by the rotations (9.59), a point at relative position (9.61)--(9.62) projects to the image by (9.63)--(9.64), and the field of view $\mathcal S(\mathbf x)$ of Definition~9.1 is the set of points that project inside the sensor. A point is in line of sight (9.72) if the segment to it meets no building, tree crown or trunk. The gimbal is assumed to slew at $90^\circ$/s. The \emph{wide camera} (4.5 mm, $70.5^\circ \times 55.8^\circ$, processed at $2028 \times 1520$ pixels of $\iota_w = 697$ $\mu$rad) points along the track and $35^\circ$ below the horizon and takes two frames a second. The \emph{zoom camera} ($5184 \times 3888$ pixels, focal length up to 120 mm) has pixels of $\iota = 12.0$ $\mu$rad and a field of view of $3.55^\circ \times 2.66^\circ$, a window of 3.1 m by 2.3 m at 50 m. A \emph{look} is one zoom frame taken from a hover and aimed at one person; with settling it takes $t_d = \numtlook$ s.
 
 \subsection{The wide camera as a detection sensor}
 
@@ -55,7 +55,7 @@ and $P_D = 0$ outside the field of view. Here $\Phi$ is the standard normal dist
 \begin{equation}\label{eq:crel}
 C_{\rm rel}(r,V) = \frac{1}{1 + K_s\,(e^{\beta r} - 1)},\qquad \beta = \frac{3.912}{V},
 \end{equation}
-is the contrast left after range $r$ in air of visibility $V$ (Koschmieder's law \cite{koschmieder1924}, with sky-to-background ratio $K_s = \numKs$ as in the midterm). The detector also returns false boxes, modelled as a Poisson number per frame. A detection gives a position on the ground: the centre of the box, projected to a plane 0.85 m above the ground.
+is the contrast left after range $r$ in air of visibility $V$ (Koschmieder's law \cite{koschmieder1924}, with sky-to-background ratio $K_s = \numKs$ as in the midterm). Fog and dusk thus multiply the height a person must have in the frame to be found, dusk by $e^{a_L/a_h} = \numxdetduskmult$ (Proposition~\ref{prop:footprint}, Appendix~\ref{app:footprint}). The detector also returns false boxes, modelled as a Poisson number per frame. A detection gives a position on the ground: the centre of the box, projected to a plane 0.85 m above the ground.
 
 \subsection{The zoom camera and face network as an identification sensor}
 
@@ -87,7 +87,7 @@ with $\varphi$ the standard normal density.
 
 \paragraph{How people move.} Each person is a Markov chain (8.9) on the path network: they walk at a constant speed drawn uniformly from 1.1 to 1.6 m/s, and at a junction take the next path with probability proportional to $e^{2.5\cos\Delta\theta}$ for a turn of $\Delta\theta$, turning back only at a dead end. The face points along the direction of walking, with a head yaw of $10^\circ$ standard deviation. The drone knows these statistics and nobody's route. To predict, it cuts the paths into 5 m cells with two directions of travel and pushes probability through them with the same transition rule, the density propagation (8.10) restricted to the paths.
 
-\paragraph{What the drone believes.} The drone does not know $N$, so its hypotheses about $X$ are: not on the island; the missing person is tracked person $j$; and not yet seen, in path cell $c$. Their probabilities $\pi_0$, $\pi_j$ and $u_c$ sum to one. A second map $\lambda_c$ holds the expected number of strangers not yet seen in each cell. At the start $u_c$ is $1 - \pi_0$ times the cell's share of the path length and $\lambda_c$ is $\bar N = \numnbar$ times that share: the drone has no last-seen position and guesses the crowd at 30. Everything after that is Bayes' rule (9.44)--(9.45), applied measurement after measurement as in (14.10)--(14.11):
+\paragraph{What the drone believes.} The drone does not know $N$, so its hypotheses about $X$ are: not on the island; the missing person is tracked person $j$; and not yet seen, in path cell $c$. Their probabilities $\pi_0$, $\pi_j$ and $u_c$ sum to one. A second map $\lambda_c$ holds the expected number of people not yet seen in each cell. At the start $u_c$ is $1 - \pi_0$ times the cell's share of the path length and $\lambda_c$ is $\bar N = \numnbar$ times that share: the drone has no last-seen position and guesses the crowd at 30. Everything after that is Bayes' rule (9.44)--(9.45), applied measurement after measurement as in (14.10)--(14.11):
 \begin{enumerate}
 \item \emph{Time passes.} $u$, $\lambda$ and every track move along the paths by the motion model. A track is a probability over the cell and direction of one person, corrected by each detection (the forward recursion of a hidden Markov chain).
 \item \emph{A wide frame shows nobody new in cell $c$.} With $p_c$ the detection probability \eqref{eq:pd} there, $u_c \leftarrow u_c(1 - p_c)$ and $\lambda_c \leftarrow \lambda_c(1 - p_c)$. Frames moments apart are not independent tries, so one pass leaves at least 5\,\% of what was in a cell.
@@ -95,7 +95,7 @@ with $\varphi$ the standard normal density.
 \item \emph{A look at track $j$ returns $z$.} $\pi_j \leftarrow \pi_j\,\ell(z)$ with \eqref{eq:lr}.
 \item All probabilities are rescaled to sum to one.
 \end{enumerate}
-A track that has not been detected for 6 s is folded back into $u$ and $\lambda$ with its probability. The drone names $j$ when $\pi_j \ge 0.99$ and says ``not on the island'' when $\pi_0 \ge 0.99$, a likelihood-ratio rule (14.4) with measurements taken until the level is met. As a graphical model this is the network of Fig.~9.5 of the textbook: $X$ is a parent of every score $z_k$ together with the pose, range, wind, light and visibility of look $k$, and each person's path position is a parent of their detections.
+Appendix~\ref{app:bayes} derives rules 2 to 4 from Bayes' rule (Proposition~\ref{prop:bayes}) and follows them look by look through a rendered search (Table~\ref{tab:walk}). A track that has not been detected for 6 s is folded back into $u$ and $\lambda$ with its probability. The drone names $j$ when $\pi_j \ge 0.99$ and says ``not on the island'' when $\pi_0 \ge 0.99$, a likelihood-ratio rule (14.4) with measurements taken until the level is met. As a graphical model (written out as one joint distribution in Appendix~\ref{app:joint}) this joins the two networks of Fig.~9.5 of the textbook: $X$ is a parent of every score $z_k$ (diverging), together with the pose, range, wind, light and visibility of look $k$ (converging), and each person's path position is a parent of their detections.
 
 \subsection{The planner: an information roadmap}
 
@@ -107,6 +107,6 @@ A track that has not been detected for 6 s is folded back into $u$ and $\lambda$
 \begin{equation}\label{eq:rate}
 \max_{\mathcal P,\,j}\ \frac{I_{\rm wide}(\mathcal P) + P_{\rm aim}\,I\big(\pi_j,\ d'_j(\mathbf x_{\rm end}, t_{\rm arr})\big)}{T(\mathcal P) + t_{\rm slew} + t_d},
 \end{equation}
-where $P_{\rm aim}$ is the probability that the wide camera detects $j$ on arrival, which a look needs to aim by. It plans again after every look, when a new person is detected and every 5 s, and changes a plan in flight only for one 1.5 times better. The textbook's criterion (24.27) is a weighted difference of distance and information with weights chosen by hand. A path that maximises the ratio \eqref{eq:rate} also maximises information less $R^*$ times flight time, where $R^*$ is the best rate achievable, so \eqref{eq:rate} is (24.27) with the weight set by the problem.
+where $P_{\rm aim}$ is the probability that the wide camera detects $j$ on arrival, which a look needs to aim by. It plans again after every look, when a new person is detected and every 5 s, and changes a plan in flight only for one 1.5 times better. The textbook's criterion (24.27) is a weighted difference of distance and information with weights chosen by hand. A path that maximises the ratio \eqref{eq:rate} also maximises information less $R^*$ times flight time, where $R^*$ is the best rate achievable, so \eqref{eq:rate} is (24.27) with the weight set by the problem (Proposition~\ref{prop:ratio}, Appendix~\ref{app:planner}).
 
 \paragraph{Baselines.} (i) \emph{Fixed route}: a lawnmower pattern at 30 m; the drone looks at whoever is best placed from the route and never leaves it. (ii) \emph{Nearest person first}: the drone flies to 40 m in front of the nearest unresolved track, and follows the fixed route when there is none. (iii) \emph{No motion prediction}: the planner above, aiming at where each face is now and not where it will be on arrival.

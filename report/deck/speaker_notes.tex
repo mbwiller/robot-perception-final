@@ -1,0 +1,145 @@
+\documentclass[12pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{setspace}
+\setstretch{1.2}
+\setlength{\parindent}{0pt}
+\pagestyle{plain}
+
+% One slide: number, slide title, then the words to say. Kept on one page.
+\newcommand{\slide}[3]{%
+  \par\vspace{1.1em}%
+  \begin{minipage}{\textwidth}
+    \textbf{Slide #1.\ #2}\par\vspace{0.3em}
+    #3
+  \end{minipage}\par}
+
+\begin{document}
+
+\begin{center}
+  {\Large\bfseries Finding One Face in a Crowd}\\[0.3em]
+  {\large Speaker notes, slides 1 to 13}
+\end{center}
+
+\slide{1}{Finding One Face in a Crowd}{%
+Hi everyone. Our project is a drone that has to find one missing person in a
+crowd on Roosevelt Island, given only a map and one reference photo. We took
+two neural networks, a person detector and a face recognition network, and
+treated each as a sensor: a measurement model for each, a planner on top, and
+a rendered simulation to test it. Every face you'll see is synthetic.}
+
+\slide{2}{See Everyone, or Recognise One}{%
+So why is this hard? The wide camera on the left sees a whole lawn, so it
+finds where people are. But at 200 metres a person is about 12 pixels tall, so
+we can't tell who they are. The zoom camera on the right can read a face, but
+it only sees a patch three metres wide. More pixels on a face means less
+ground in view. So the drone carries both, and the real decision is who to
+look at, and from where.}
+
+\slide{3}{A Face Reads Only From the Front}{%
+This is the main physical idea. Along the top is the same synthetic person as
+the camera moves around their head, with the face network's score underneath.
+Face-on it's about 11, a very clear match. By 105 degrees it's about 4, and
+from behind there's no face at all. So a look is only worth taking from a cone
+in front of the face, and that cone moves with the person. At dusk in a 10
+metre per second wind it shrinks to about a twenty-fifth of its midday size.}
+
+\slide{4}{Detect, Fly to the Front, Look, Update}{%
+Here's the whole search, a cycle of five steps. One, the wide camera and the
+detector find where people are. Two, we keep a belief about the missing
+person: someone we're tracking, someone we haven't seen yet, or not on the
+island. Three, the planner picks the path that teaches us the most per second,
+usually flying to the front of someone's face. Four, the quadrotor flies it.
+Five, the zoom camera takes a look and we update the belief with Bayes' rule.
+We stop when one answer reaches 99 percent, or at 30 minutes.}
+
+\slide{5}{Two Neural Networks as Two Sensors}{%
+Now the two networks. Both are pretrained, and we didn't retrain either. Each
+gets a measurement model. The detector, YOLOX, gets a detection probability
+that depends on the person's height in pixels, fog and dusk. The face network,
+ArcFace, gets a Gaussian score: strangers score around zero, and the missing
+person scores higher by an amount we call d-prime. We set a pass or fail test
+for each. The face model passes. The detection model doesn't, because people
+in one frame tend to be found or missed together. We also assume 2 percent of
+looks are garbage, which matters next.}
+
+\slide{6}{What the Models Imply}{%
+From the sensor models we get four results on paper. First, the cone: its
+reach goes from about 750 metres at midday in calm air down to 66 metres at
+dusk in wind. Second, one look is never enough. Because some looks are
+garbage, naming someone takes at least two, and our planner averages 2.3.
+Third, any strategy has to examine about half the crowd. For 16 people that's
+8.3, and ours examines 9.1. Fourth, at dusk there's a band of wind, about 17
+to 23 metres per second, where the drone can still fly but can't identify
+anyone walking.}
+
+\slide{7}{One Search, Start to Finish}{%
+Here's one actual search, with Unreal rendering every frame and the real
+networks processing them. Two seconds in, the detector has boxed three people.
+At 64 seconds the drone is in front of one of them, the score comes back low,
+and that person is ruled out. At 148 seconds leaves hide the head, so nothing
+changes. At 211 the drone finally looks at the missing person, and five looks
+take the probability from 6 percent to 99. The third look actually drops it,
+from 74 to 65. That's ``one look is never enough'' in practice.}
+
+\slide{8}{The Search on the Operator's Screen}{%
+This is the video of that same search, sped up to about two and a half
+minutes. A quick guide before I hit play. On the left is the map, with the
+drone's path and the belief as bars. The grey rings and the red mark are the
+truth, which the drone never sees. In the middle is the wide camera with the
+detector's boxes. At the bottom is the latest zoom look next to the reference
+photo. Watch for the drone flying to the front of a person before each look.}
+
+\slide{9}{The Planner Against Simpler Rules}{%
+So how well does it work? We ran each planner on 300 random crowds of 16
+people, with sensor readings drawn from our fitted models. When the person is
+there, ours names them 97.5 percent of the time, in a median just under five
+minutes. Nearest-first and a fixed lawnmower route get about 90 percent and
+take three to four minutes longer. The bigger gap is when the person isn't
+there. Ours reaches ``not on the island'' every time, the fixed route 8
+percent of the time, and nearest-first never. The catch: when ours says ``not
+on the island'', it's wrong 9 percent of the time, where the stopping rule
+should allow 1.}
+
+\slide{10}{What Hurts the Search, and Why}{%
+Next, what makes the search harder. Wind alone costs very little, 10 to 25
+seconds. Thick fog and dusk each add about 80 seconds. Put dusk together with
+a 10 metre per second wind and the search falls apart, as the analysis
+predicted: the eyes smear, and the person is named in fewer than half the
+searches. Bigger crowds are the other problem. With 32 people the drone still
+names the person about 97 percent of the time, but it almost never gets to
+``not here'', because our belief doesn't remember who it has already
+examined.}
+
+\slide{11}{Rendered Searches: 9 of 10 Right}{%
+All of that tests the planner against its own sensor models, so are those
+models right? To check, we ran ten full searches with Unreal rendering every
+frame and the real networks processing them. Each dot is one search, and the
+bar is where the model expects it to finish. The good news: nine of ten end
+with the right answer, and the drone never names the wrong person. The less
+good news: they're about one and a half times slower than the model says, and
+only five of the nine land inside the bar. In the one wrong search, the
+missing person was behind trees and the drone never got a look.}
+
+\slide{12}{Measured, Modelled, Assumed}{%
+Since so much of this is simulation, here's what each number rests on. The
+left column is the strongest evidence: rendered images run through the real
+networks. The middle column is simulated from the fitted models, and that's
+the 4,800 searches behind the results slides. The right column is what we
+simply assumed, mainly exposure times and camera shake. To be clear about
+what's real: the map and the two networks. The drone, the cameras, the people
+and the faces are all simulated.}
+
+\slide{13}{Finds the Person; ``Not Here'' Is the Weak Answer}{%
+To wrap up, four takeaways. First, we turned two neural networks into two
+sensor models. The face model passes its test and the detection model doesn't.
+Second, those models give results on paper: the cone, at least two looks to
+name someone, and about half the crowd examined. Third, the planner names the
+person in 97.5 percent of simulated searches, and nine of ten rendered
+searches end right, though about one and a half times slower than predicted.
+Fourth, the weak spot is ``not on the island'', and that's what we'd fix next.
+Thanks, and we're happy to take questions.}
+
+\end{document}

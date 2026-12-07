@@ -1,0 +1,228 @@
+% Appendix A of the report: the derivations behind Sections 2 and 3, in full. Numbers are macros from numbers.tex
+% (analysis_numbers.py) and numbers_extra.tex (extra_numbers.py); both scripts check each closed form against the code.
+
+\section{Derivations and proofs}\label{app:proofs}
+
+This appendix gives in full the derivations that Sections~\ref{sec:models} and~\ref{sec:analysis} state or use: the model as one joint distribution (\ref{app:joint}), the footprint of the wide camera (\ref{app:footprint}), the belief rules as Bayes' rule with a look-by-look example from a rendered search (\ref{app:bayes}), the face cone and its reach (\ref{app:cone}), the value of a look (\ref{app:look}), how many looks a decision takes and how sure it is (\ref{app:howmany}), whom to look at first (\ref{app:order}), the planner's objective (\ref{app:planner}), the vehicle (\ref{app:vehicle}) and the search for first sight (\ref{app:firstsight}). Propositions~\ref{prop:cone} to~\ref{prop:order} are those of the main text; Propositions~\ref{prop:footprint} to~\ref{prop:flight} are stated here. Every closed form is evaluated against the simulation's own functions by the two scripts of Appendix~\ref{app:code}, which stop if one disagrees.
+
+\subsection{The model as one joint distribution}\label{app:joint}
+
+Let $s_i(t)$ be the path state (cell and direction) of person $i$ at frame time $t$, $y_{i,t} \in \{0,1\}$ whether the detector finds them in the wide frame taken then, and $z_k$ the score of look $k$, taken at time $t_k$ and aimed at person $j_k$. Let $\mathbf x_t$ be the drone's position, velocity and gimbal angles, which the policy chooses from the measurements before $t$. The models of Section~\ref{sec:models} are the factors of
+\begin{equation}\label{eq:joint}
+\begin{aligned}
+p(X, s, y, z) \;=\; P(X)\;&\prod_{i=1}^{N}\Big[P\big(s_i(0)\big)\prod_{t} P\big(s_i(t{+}1) \mid s_i(t)\big)\Big]\;
+\prod_{t}\prod_{i=1}^{N} P_{D,it}^{\,y_{i,t}}\,\big(1 - P_{D,it}\big)^{1 - y_{i,t}}\\
+\times\;&\prod_{k}\Big[f_1\big(z_k; d'_k\big)\,\mathbf 1[X = j_k] + f_0(z_k)\,\mathbf 1[X \ne j_k]\Big],
+\end{aligned}
+\end{equation}
+with $P_{D,it} = P_D\big(s_i(t), \mathbf x_t, \Lambda\big)$ from \eqref{eq:pd}, $d'_k = d'\big(\mathbf x_{t_k}, s_{j_k}(t_k), \Lambda\big)$ from \eqref{eq:ne}--\eqref{eq:factors} and $f_1, f_0$ from \eqref{eq:lr}. The first bracket is one Markov chain per person (8.9), the second the Bernoulli detections (9.46), the third the scores. This is the Bayesian network of Section~\ref{sec:models} written out, and three things can be read from it. (a) $X$ appears only in the last product: detections say where people are and nothing about who they are. (b) The robot's state $\mathbf x_t$ and the conditions $\Lambda$ reach a measurement only through $P_D$ and $d'$, which is why Table~\ref{tab:dependence} can name one term for each dependence. (c) Dividing \eqref{eq:joint} by $\prod_k f_0(z_k)$, which does not contain $X$, gives the posterior when it is known whom each look was at:
+\begin{equation}\label{eq:product}
+P(X = j \mid y, z) \;\propto\; P(X = j)\prod_{k:\,j_k = j}\ell(z_k),\qquad P(X = 0 \mid y, z) \;\propto\; P(X = 0).
+\end{equation}
+The evidence about a person is the product of the likelihood ratios of the looks at them, and a person never looked at keeps their prior weight. Everything else in the belief of Section~\ref{sec:models} is there because the drone does not know $N$ or who is where and has to track.
+
+\subsection{The detection law: the footprint of the wide camera}\label{app:footprint}
+
+Write \eqref{eq:pd} as $P_D = \Phi(x)$ with $x = a_h\ln(\nu h/h_{50}) + a_C\ln C_{\rm rel}(r,V) - a_L\mathbf 1[\text{dusk}]$.
+
+\begin{proposition}\label{prop:footprint}
+(i) $P_D$ rises strictly with the share in view $\nu$ and, for a given share, falls strictly with range $r$ along any ray from the person.
+(ii) For $0 < p < 1$, $P_D \ge p$ exactly where the visible height of the person in the frame satisfies
+\begin{equation}\label{eq:hp}
+\nu\,h \;\ge\; h_p(r) = h_{50}\;e^{\Phi^{-1}(p)/a_h}\;C_{\rm rel}(r,V)^{-a_C/a_h}\;e^{\,a_L\mathbf 1[\text{dusk}]/a_h}.
+\end{equation}
+(iii) In clear air, from a camera a height $\zeta$ above the middle of a person in full view, $P_D = \tfrac12$ at the ground range
+\begin{equation}\label{eq:gfifty}
+g_{50} = \frac{H_T + \sqrt{H_T^2 + 4k\,(D_T\zeta - k\zeta^2)}}{2k},\qquad k = \iota_w h_{50}.
+\end{equation}
+\end{proposition}
+\begin{proof}
+(i) $\Phi$ is increasing and $a_h, a_C > 0$. $x$ rises with $\nu$. Along a ray the elevation $\varepsilon$ is fixed, so $h \propto 1/r$ by \eqref{eq:pd} and $C_{\rm rel}$ falls with $r$ by \eqref{eq:crel}.
+(ii) $P_D \ge p$ means $x \ge \Phi^{-1}(p)$; solve for $\nu h$.
+(iii) With $\cos\varepsilon = g/r$, $\sin\varepsilon = \zeta/r$ and $r^2 = g^2 + \zeta^2$, \eqref{eq:pd} gives $h = (H_Tg + D_T\zeta)/\big(\iota_w(g^2 + \zeta^2)\big)$, and $h = h_{50}$ is the quadratic $k g^2 - H_Tg + (k\zeta^2 - D_T\zeta) = 0$. At the three flight levels $k\zeta^2 < D_T\zeta$, so it has one positive root, \eqref{eq:gfifty}, and $h > h_{50}$ at every nearer range: inside $g_{50}$ the footprint is cut only by the field of view and by line of sight.
+\end{proof}
+
+Equation \eqref{eq:hp} says how the conditions act on detection: fog and dusk multiply the height a person must have in the frame. Dusk multiplies it by $e^{a_L/a_h} = \numxdetduskmult$, so half the people are found at \numxdethduskhalf{} pixels where midday needs \numhfifty. Fog multiplies it by $C_{\rm rel}^{-\numxdetexp}$, which at 100 m is \numxdethazemult{} in visibility of 1 km and \numxdetfogmult{} in 300 m. With the fitted numbers $g_{50} = \numxdetclear$ m from the 30 m level in perfectly clear air by \eqref{eq:gfifty}, and solving $P_D = \tfrac12$ with the simulation's own function gives \numxdetmidday{} m at 10 km visibility, \numxdethaze{} m at 1 km, \numxdetfog{} m at 300 m and \numxdetdusk{} m at dusk. The fall-off is not sharp: $P_D$ goes from 0.9 to 0.1 as the height goes from $h_{0.9} = \numxdethninety$ to $h_{0.1} = \numxdethten$ pixels, a factor of $e^{[\Phi^{-1}(0.9)-\Phi^{-1}(0.1)]/a_h} = \numxdetband$ in range. That band is where the law fails its cell-by-cell test (Section~\ref{sec:fitresults}).
+
+\subsection{The belief rules are Bayes' rule}\label{app:bayes}
+
+\begin{proposition}\label{prop:bayes}
+(i) \emph{A look.} If a look at track $j$ returns the score $z$, the probabilities after it are
+\begin{equation}\label{eq:lookupdate}
+\pi_j' = \frac{\pi_j\,\ell(z)}{1 + \pi_j\,(\ell(z) - 1)},\qquad
+\pi_i' = \frac{\pi_i}{1 + \pi_j\,(\ell(z) - 1)}\quad\text{for every other hypothesis } i,
+\end{equation}
+including ``not on the island'' and every unseen cell. This is belief rule~4 followed by rule~5, and it is exact.
+(ii) \emph{An empty frame.} Let the people in cell $c$ who are not being tracked be a Poisson number with mean $\lambda_c$, each detected with probability $p_c$ independently of the others. If the frame shows nobody new in $c$, those still unseen there are Poisson with mean $\lambda_c(1 - p_c)$, and the probability that the missing person is there unseen becomes proportional to $u_c(1 - p_c)$: rule~2. If with probability $h$ a person is hidden from a whole pass and otherwise its frames $1,\dots,n$ are independent tries, the pass leaves the fraction $h + (1-h)\prod_{k=1}^{n}(1 - p_{c,k}) \ge h$.
+(iii) \emph{A new person.} If false boxes in $c$ are Poisson with mean $\kappa_c$, a new detection in $c$ is the missing person with probability $u_c\,p_c/(\lambda_c\,p_c + \kappa_c)$, up to terms of order $u_c p_c$: rule~3.
+\end{proposition}
+\begin{proof}
+(i) By \eqref{eq:joint} the score has density $f_1$ if $X = j$ and $f_0$ under every other hypothesis, so Bayes' rule (9.44) gives $\pi_j' = \pi_jf_1/(\pi_jf_1 + (1-\pi_j)f_0)$ and $\pi_i' = \pi_if_0/(\pi_jf_1 + (1-\pi_j)f_0)$; divide through by $f_0$.
+(ii) Keeping each point of a Poisson number with probability $1 - p_c$ leaves a Poisson number with mean $\lambda_c(1-p_c)$ (thinning). ``Nobody new in $c$'' has probability $(1 - p_c)$ times that of no stranger being detected if the missing person is there unseen, and just the latter under every other hypothesis; the common factor cancels in (9.44). With the hidden state, the probability that all $n$ frames miss a person is $h\cdot 1 + (1-h)\prod_k(1-p_{c,k})$.
+(iii) Detections of unseen people in $c$ have mean $\lambda_cp_c$ and false boxes $\kappa_c$, independently, so a detection in $c$ comes from a given source with probability equal to that source's share of the mean. The missing person, one of the people $\lambda_c$ counts, contributes $u_cp_c$. Conditioning on exactly one detection gives $u_cp_c/\big(u_cp_c + (1 - u_cp_c)(\lambda^{s}_cp_c + \kappa_c)\big)$ with $\lambda^s_c = \lambda_c - u_c$ the strangers, which differs from the stated ratio by a factor $1 + O(u_cp_c)$; $u_c$ is the probability of one 5 m cell out of \numpathkm{} km of paths.
+\end{proof}
+
+Equation \eqref{eq:lookupdate} shows what a look does to the other hypotheses. A low score ($\ell < 1$) takes probability from $j$ and hands it to all the others in proportion to what they hold, ``not on the island'' included: this is how the drone comes to conclude that the person is not there. No look changes the ratio between two hypotheses it was not aimed at. A look that finds no face has $\ell = 1$, because the probability $P_F$ of finding a face depends on the geometry and not on who the person is. Rule~(ii) with $h = 0.05$ is the floor of rule~2: it stands for whatever hides a person that the map does not contain. Rules (ii) and (iii) are the first-moment form of the update, as in intensity filters for an unknown number of targets: they keep the mean number of unseen people per cell and not its distribution, and they treat cells as independent. Rule~(i) is exact; these two are where the belief can depart from the true posterior (Proposition~\ref{prop:level} shows that it does).
+
+\paragraph{The update on a rendered search.} Table~\ref{tab:walk} applies \eqref{eq:lr} and \eqref{eq:lookupdate} to every look of the rendered search of the submitted video (Figs.~\ref{fig:screen} and~\ref{fig:screenb}): the trial search run with people walking before the ten planned ones, \numxwalklooks{} looks at \numxwalkpeople{} people in \numxwalktime{} s. The script recomputes each probability in the last column from the one before it by \eqref{eq:lookupdate} and finds the logged values. The ten scored looks at strangers each multiply the odds by 0.002 to 0.06: one look rules a stranger out, and $1/\ell_{\max} = \numlmin$ is the least any score can do. Looks 9 and 10 find no face and leave the belief as it was. The missing person, first detected after \numxwalkseen{} s, is first looked at after \numxwalkfirstlook{} s and needs five looks, although the scores are those of a match: they average \numxwalkzmean{} where the law at the time promised \numxwalkdthen, and a score about three standard deviations \emph{below} the promised mean is improbable for the person, while the garbage term explains it for a stranger almost as well. So each look multiplies the odds by only \numxwalklthenlow{} to \numxwalklthenhigh, and the third lowers them. This is the search in which the loss for a walking person was found. Read with the law as it is now ($g_{\rm walk} = \numgwalk$, set from searches that include this one, so the agreement is by construction), the same five looks have $d' = \numxwalkdnow$ on average and likelihood ratios of \numxwalklnowlow{} to \numxwalklnowhigh, and the first \numxwalkneednow{} of them name the person: the $K_{\min}$ of \eqref{eq:kmin}. A law that promises too much costs looks.
+
+\begin{table}[t]
+\centering\small
+\caption{Belief rule 4 on a rendered search (crowd 1, 16 people walking, midday; the search of the video): every look, with the separation the law promised from where the drone was, the score the face network returned, its likelihood ratio \eqref{eq:lr} and the probability of that track before and after, \eqref{eq:lookupdate}. The search ran with the sensor numbers of the first machine's fit and without $g_{\rm walk}$.}\label{tab:walk}
+\begin{tabular}{@{}rrlrrrrrrr@{}}
+\toprule
+ & time & & range & off the & $d'$ & score & ratio & \multicolumn{2}{c}{probability (\%)} \\
+\cmidrule(l){9-10}
+look & (s) & person looked at & (m) & face ($^\circ$) & (law) & $z$ & $\ell(z)$ & before & after \\
+\midrule
+\rawinput{walk_table.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{The face cone: Proposition~\ref{prop:cone}, the reach and the wind limit}\label{app:cone}
+
+\begin{proof}[Proof of Proposition~\ref{prop:cone}]
+Take logarithms of \eqref{eq:dprime}: $\ln d' = \ln(d'_{\max}g_{\rm light}g_{\rm walk}) + \ln g_{\rm res}(n_e) + \ln g_{\rm pose} + a_f\ln C_{\rm rel}$. From \eqref{eq:factors},
+\begin{equation}\label{eq:dgres}
+\frac{d\ln g_{\rm res}}{d\ln n_e} = m_r\,\frac{(n_{50}/n_e)^{m_r}}{1 + (n_{50}/n_e)^{m_r}} = m_r\,(1 - g_{\rm res}) \in (0, m_r),
+\end{equation}
+so $g_{\rm res}$ rises strictly with $n_e$.
+
+(i) By \eqref{eq:AB} $n_e$ falls strictly with $r$; so does $C_{\rm rel}$ by \eqref{eq:crel}; $g_{\rm pose}$, $g_{\rm light}$ and $g_{\rm walk}$ do not contain $r$.
+
+(ii) Only $g_{\rm res}$ (through $B$) and $g_{\rm pose}$ contain $\alpha$. Since $B \propto \lvert\sin\alpha\rvert$, $\partial B/\partial\alpha = B\cot\alpha$, and with \eqref{eq:AB} and \eqref{eq:dgres}
+\[
+\frac{\partial\ln d'}{\partial\alpha} = -\,m_r\,(1 - g_{\rm res})\,\frac{B^2\cot\alpha}{A^2r^2 + B^2}\;-\;\frac{\alpha}{\sigma_\alpha^2},\qquad 0 < \alpha < \alpha_{\lim}.
+\]
+Up to $90^\circ$ both terms are negative or zero and the second is strictly negative. Beyond $90^\circ$ the cotangent is negative: the person's smear across the line of sight shrinks again and $g_{\rm res}$ recovers, but the first term is at most $m_r\lvert\cot\alpha\rvert$. The function $\alpha \mapsto m_r\lvert\cot\alpha\rvert - \alpha/\sigma_\alpha^2$ has derivative $m_r/\sin^2\alpha - 1/\sigma_\alpha^2 \ge m_r - 1/\sigma_\alpha^2 > 0$ on $(90^\circ, 180^\circ)$, because $m_r\sigma_\alpha^2 > 1$. It is therefore negative on all of $(90^\circ, \alpha_{\max}]$ if it is negative at $\alpha_{\max}$, which is the condition of the proposition. With the fitted numbers $m_r\lvert\cot\alpha_{\max}\rvert = \numyawcondlhs < \numyawcondrhs = \alpha_{\max}/\sigma_\alpha^2$.
+
+(iii) Once $r$ and $\alpha$ are fixed only $g_{\rm pose}$ contains $\varepsilon$, and $-(\varepsilon - \varepsilon_0)^2$ rises up to $\varepsilon_0$ and falls after it.
+\end{proof}
+
+\paragraph{Star shape.} A set is star-shaped about a point if it contains the whole segment from that point to each of its own points. By (i), if $d' \ge d_0$ at a camera position then $d' \ge d_0$ at every position nearer the face in the same direction, so $\{d' \ge d_0\}$ is star-shaped about the face and is described by one number per direction, the reach $r_{\max}(\alpha, \varepsilon)$. By (ii) and (iii) the reach is largest at $\alpha = 0$, $\varepsilon = \varepsilon_0$ and falls on either side. This set, cut by line of sight and by $\mathcal C_{\rm free}$, is the C-target of person $j$ at time $t$,
+\[
+\mathcal{CT}_j(t) = \big\{\mathbf x \in \mathcal C_{\rm free}:\ \text{the head of } j \text{ is in } \mathcal S(\mathbf x) \text{ and in line of sight (9.72)},\ d'_j(\mathbf x, t) \ge d_0\big\},
+\]
+which adds two conditions to Definition~24.3 of the textbook, line of sight and $d' \ge d_0$, and through the second turns and moves with the person.
+
+\paragraph{The reach \eqref{eq:reach}.} In clear air $d' = D\,g_{\rm res}$, so $d' = d_0$ is $g_{\rm res} = \delta$. By \eqref{eq:factors} that is $(n_{50}/n_e)^{m_r} = (1-\delta)/\delta$, or $n_e = n^* = n_{50}\,(\delta/(1-\delta))^{1/m_r}$, and by \eqref{eq:AB} $b_e^2/(A^2r^2 + B^2) = n^{*2}$, which is \eqref{eq:reach}. There is no solution with $r > 0$ if $\delta \ge 1$ (even a perfectly sharp image falls short of $d_0$) or if $b_e/n^* \le B$ (the person's own smear alone leaves fewer than $n^*$ eye pixels).
+
+\paragraph{The three bounds.} Each replaces a factor of $d'$ by something at least as large that still falls with $r$, so the root of the bound equals or exceeds $r_{\max}$. For \eqref{eq:rfog}: $d' \le D\,C_{\rm rel}^{a_f}$, and $D\,C_{\rm rel}^{a_f} = d_0$ is $1 + K_s(e^{\beta r} - 1) = \delta^{-1/a_f}$. For \eqref{eq:rW}: $g_{\rm res} = 1/(1 + (n_{50}/n_e)^{m_r}) \le (n_e/n_{50})^{m_r}$ and $n_e \le b_e/(Ar)$ by \eqref{eq:AB}; and $C_{\rm rel} \le e^{-\beta r}$ because $1 + K_s(e^{\beta r} - 1) - e^{\beta r} = (K_s - 1)(e^{\beta r} - 1) \ge 0$ for $K_s \ge 1$. Hence
+\[
+d' \;\le\; D\Big(\frac{b_e}{n_{50}A\,r}\Big)^{m_r}e^{-a_f\beta r},
+\qquad\text{and equality with } d_0 \text{ reads}\qquad
+r\,e^{a_f\beta r/m_r} = \frac{b_e}{n_{50}A}\,\delta^{-1/m_r}.
+\]
+With $y = a_f\beta r/m_r$ this is $y\,e^{y} = (a_f\beta/m_r)\,(b_e/n_{50}A)\,\delta^{-1/m_r}$, whose solution is $y = W_0(\cdot)$ by the definition of the Lambert function \cite{corless1996}: \eqref{eq:rW}.
+
+\paragraph{The wind limit \eqref{eq:wlimit}.} Straight ahead of the person $B = 0$ and \eqref{eq:AB} is $n_e = b_e/(A\,r)$. A look from the closest legal point is worth taking as long as $n_e(r_{\min}) \ge n^*$, that is $A \le b_e/(n^*r_{\min})$. With $A^2 = \iota^2 + (k_b\omega t_e)^2$ and $\omega = \omega_0(1 + w/5)$ from \eqref{eq:ne} this is $\omega_0(1 + w/5) \le \sqrt{(b_e/n^*r_{\min})^2 - \iota^2}\,/(k_bt_e)$; solving for $w$ gives \eqref{eq:wlimit}. It is the wind at which the whole cone closes if no legal point farther out does better than the closest one; with the fitted numbers none does: searched over every legal hover point of the 20 m level, the simulation's cone is gone at \numwclear{} m/s in perfectly clear air, against $w_1 = \numwlook$ m/s, and at \numwtrue{} m/s at 10 km visibility. The same steps solved for other quantities give the exposure time or the range at which the cone closes.
+
+\subsection{The value of a look: Proposition~\ref{prop:look}}\label{app:look}
+
+The value the planner uses is the mutual information between ``$j$ is the missing person'' and the score,
+\begin{equation}\label{eq:info}
+I(\pi, d') = \int\Big[\pi f_1\ln\frac{f_1}{\bar f} + (1 - \pi)f_0\ln\frac{f_0}{\bar f}\Big]dz,\qquad \bar f = \pi f_1 + (1-\pi)f_0,
+\end{equation}
+which equals $H(\pi) - \mathrm E_z H(\pi\mid z)$ of (14.13) with (14.16) and is tabulated once over $\pi$ and $d'$.
+
+\begin{proof}[Proof of Proposition~\ref{prop:look}]
+(i) Mutual information is not negative. Let $G \in \{0,1\}$ say whether the look was garbage; $G$ is independent of $X$ and $P(G = 1) = \eta$. Then $I(X; z) \le I(X; z, G) = I(X; G) + I(X; z \mid G) = 0 + (1-\eta)\,I(X; z \mid G{=}0) + \eta\cdot 0$, because a garbage score has the same density $q$ whoever the person is. And $I(X; z\mid G{=}0)$, the information of a look without garbage, is at most $H(\pi)$.
+
+(ii) Let $d_1 < d_2$ and let $z_2$ be a score of separation $d_2$, normal with unit variance and mean $d_2\mathbf 1[X = j]$. Put $z_1 = (d_1/d_2)\,z_2 + \sqrt{1 - (d_1/d_2)^2}\;\xi$ with $\xi$ standard normal and independent of everything. Then $z_1$ is normal with mean $d_1\mathbf 1[X = j]$ and variance $(d_1/d_2)^2 + 1 - (d_1/d_2)^2 = 1$: a score of separation $d_1$, made from $z_2$ without knowing $X$. So $X \to z_2 \to z_1$ is a Markov chain and $I(X; z_1) \le I(X; z_2)$ by the data-processing inequality.
+
+(iii) Write $f_1 = f_0 + \Delta$. Since $\varphi(z - d') - \varphi(z) = d'z\,\varphi(z) + O(d'^2)$, $\Delta = (1-\eta)\,d'z\,\varphi(z) + O(d'^2)$. Then $f_1 - \bar f = (1-\pi)\Delta$ and $f_0 - \bar f = -\pi\Delta$. For densities $p$ and $g$ that differ by a small amount, $\int p\ln(p/g) = \tfrac12\int (p - g)^2/g$ up to third order, so by \eqref{eq:info}
+\[
+I = \tfrac12\big[\pi(1-\pi)^2 + (1-\pi)\pi^2\big]\int\frac{\Delta^2}{f_0}\,dz + O(d'^3) = \tfrac12\,\pi(1-\pi)\,d'^2\,(1-\eta)^2\!\int\frac{z^2\varphi(z)^2}{f_0(z)}\,dz + O(d'^3).
+\]
+For $\eta = 0$, $f_0 = \varphi$ and the integral is the variance of a standard normal, 1. At $\pi = 0.2$ the exact value is \numweakhalf{} of $\tfrac12\pi(1-\pi)d'^2$ at $d' = 0.5$ and \numweakone{} of it at $d' = 1$.
+
+(iv) In \eqref{eq:lr} the numerator is at most $(1-\eta)\varphi(0) + \eta q$ and the denominator at least $\eta q$, so $\ell \le 1 + (1-\eta)/(\eta q\sqrt{2\pi})$; the same with numerator and denominator exchanged bounds $1/\ell$. The flat density is $q = \sigma_0/2$ in units of $z$, a cosine similarity being spread over an interval of length 2.
+\end{proof}
+
+Part (iii) is the weak-look limit: the value of a look grows as the square of its separation and is largest for the people the drone is least sure about, $\pi = \tfrac12$. Part (iv) is the other limit: however good the look, its evidence is at most $\ln\ell_{\max} = \numxloglmax$ nats. Without the garbage term a look at $d' = 12$ could multiply the odds by $e^{72}$, and one wrong crop could never be recovered from.
+
+\subsection{How many looks, and how sure the answer is}\label{app:howmany}
+
+\paragraph{The least number, \eqref{eq:kmin}.} Naming $j$ needs $\pi_j \ge 0.99$, so $\pi_0 \le 0.01$ and $\pi_j/\pi_0 \ge 99$. A new track starts at $\pi_j/\pi_0 \le (1-\pi_0)/(\bar N\pi_0) = \numoddsnew$ by rule~3, and by \eqref{eq:product} only looks at $j$ change this ratio. The looks must therefore multiply the odds by at least $99\,\bar N\pi_0/(1-\pi_0) = \numxoddsneed$: the \emph{evidence needed} is $\mathcal E = \ln \numxoddsneed = \numxlogneed$ nats, more than the $\numxloglmax$ nats one look can give. Put differently: against ``not on the island'' alone a new track holds \numpinew, and a score at the cap lifts it to \numpinewone, short of 0.99. This bound and Proposition~\ref{prop:wald} count the looks at one track held from its first detection to the naming, with the belief of rules 1 to 5. A track that is folded back into the unseen maps and found again starts from what those maps then hold in its cell, which can be more or less than $(1-\pi_0)/\bar N$.
+
+\paragraph{The mean number.} $K_{\min}$ is what the best possible scores allow. Scores are random, and a look of separation $d'$ at the missing person gives on average the evidence
+\begin{equation}\label{eq:ebar}
+\bar e(d') = \mathrm E\big[\ln\ell(z)\mid X = j\big] = \int f_1\ln\frac{f_1}{f_0}\,dz ,
+\end{equation}
+the Kullback--Leibler divergence of $f_1$ from $f_0$, which is $d'^2/2$ for $\eta = 0$ and at most $\ln\ell_{\max}$ always.
+
+\begin{proposition}\label{prop:wald}
+Let a policy always end by naming the missing person, and let every look at them in which a face is found have separation at most $d'$. Then the mean number of such looks is at least $\mathcal E/\bar e(d')$.
+\end{proposition}
+\begin{proof}
+Let $d'_1, d'_2, \dots$ be the separations of the scored looks at $j$, each chosen from what was measured before it, and $S_n = \sum_{k\le n}\ln\ell(z_k)$. Given $X = j$ and the past, $\ln\ell(z_k)$ has mean $\bar e(d'_k)$, so $S_n - \sum_{k\le n}\bar e(d'_k)$ is a martingale, with increments bounded by $2\ln\ell_{\max}$ (Proposition~\ref{prop:look}\,iv). Let $K$ be the number of these looks when $j$ is named. If $\mathrm E K = \infty$ there is nothing to prove; otherwise optional stopping gives $\mathrm E\,S_K = \mathrm E\sum_{k\le K}\bar e(d'_k) \le \bar e(d')\,\mathrm E K$, since $\bar e$ rises with the separation. And $S_K \ge \mathcal E$ at the moment of naming.
+\end{proof}
+
+That $\bar e$ rises with $d'$ is immediate for $\eta = 0$ and is confirmed numerically for $\eta = \numepsout$ from 0 to 8. The numbers: $\bar e = \numxklone$, \numxkltwo, \numxklthree{} and \numxklsix{} nats at $d' = 1, 2, 3$ and $6$, so naming takes on average at least \numxwaldone, \numxwaldtwo, \numxwaldthree{} and \numxwaldsix{} looks. Looking at the missing person from one fixed separation until named takes \numxwaldsimtwo{} looks on average at $d' = 2$ and \numxwaldsimthree{} at $d' = 3$ in simulation, above the bound as it must be. The two bounds divide the looks into two kinds. Below $d' = \numxwaldcross$ the mean bound exceeds $K_{\min} = \numkmin$: weak looks are limited by their separation. Above it the cap is what limits, and a better look buys nothing. The cut $d_0 = \numdzero$ from which the planner takes looks was chosen before this was worked out and sits just above that point.
+
+\paragraph{How sure the answer is.} The drone stops when one probability reaches 0.99. What that promises is a property of Bayes' rule and not of the policy.
+
+\begin{proposition}\label{prop:level}
+Suppose the belief is the posterior of $X$ given everything measured. Let any policy fly the drone, and let it give an answer $A$ only at a time when the probability of that answer is at least $p^*$. Then, among the searches that give an answer of any one kind (naming a person, or ``not on the island''), the answer is wrong with probability at most $1 - p^*$.
+\end{proposition}
+\begin{proof}
+Let $\tau$ be the time of the answer and $\mathcal F_\tau$ everything measured up to it; flight, pointing and the decision to stop are functions of $\mathcal F_\tau$. The belief being the posterior, $P(X \ne A \mid \mathcal F_\tau) = 1 - \pi_A(\tau) \le 1 - p^*$. Any kind of answer is an event $E$ in $\mathcal F_\tau$, so $P(X \ne A,\ E) = \mathrm E\big[\mathbf 1_E\,(1 - \pi_A(\tau))\big] \le (1 - p^*)\,P(E)$.
+\end{proof}
+
+Looking again, flying elsewhere or stopping early cannot spoil the level, because the posterior already accounts for how the measurements were chosen. The proposition is a test of the belief. Over all conditions of the Python tier a wrong person is named in \numexpwrongtotal{} of \numexprunstotal{} searches, far inside the 1\,\% of namings allowed. But ``not on the island'' is wrong \numexpwrongabsentbase{} of the \numexpsaidabsentbase{} times it is given in the base condition, and \numexpwrongabsentbase{} or more in \numexpsaidabsentbase{} has probability $\numxabsenttail$ at a rate of 1\,\%. In that tier the sensors are drawn from the belief's own laws, so the laws are not at fault: the belief is not the exact posterior. What is approximate is Proposition~\ref{prop:bayes}\,(ii) and (iii) and the handling of tracks: cells are treated as independent, a track that is lost is folded back into the unseen maps, and a person who was examined can be counted again as somebody new.
+
+\subsection{Whom to look at first: Proposition~\ref{prop:order}}\label{app:order}
+
+\begin{proof}[Proof of Proposition~\ref{prop:order}]
+Fix the crowd (everybody's route), the noise of every sensor and the policy's own randomness. Consider first the \emph{reference run}, in which every look is answered as for a stranger, and let $\sigma_1, \sigma_2, \dots, \sigma_M$ be the people it looks at, in the order of their first looks ($M \le N$). Now let person $i$ be the missing one. Detections do not depend on who is missing, and neither do the scores of strangers (\eqref{eq:joint}, property a), so the true run is the same as the reference run, measurement for measurement, until the first look at $i$. If $i = \sigma_k$, the true run has therefore looked at exactly $k$ different people when it first looks at the missing person; write $J = k$. If $i$ is not among the $\sigma$'s, the missing person is never looked at and, since the policy names nobody without a look at them (Section~\ref{sec:analysis}, Result 3), is not named, and $J = \infty$.
+
+The missing person is equally likely to be any of the $N$ people independently of everything fixed above, so $P(J = k) = P(M \ge k)/N \le 1/N$ for $k = 1, \dots, N$. Let $E$ be the event that the policy names the missing person; $P(E) = p_s$, $J < \infty$ on $E$, and the number of different people looked at is at least $J$. Among all events of probability $p_s$, $\mathrm E[J\,\mathbf 1_E]$ is least when $E$ takes the smallest values of $J$ first, and no value has probability above $1/N$. With $m = \lfloor p_sN\rfloor$ and $\phi = p_sN - m$,
+\[
+\mathrm E[J\,\mathbf 1_E] \;\ge\; \frac1N\sum_{k=1}^{m}k + (m+1)\,\frac{\phi}{N} = \frac{p_sN(p_sN + 1) + \phi(1-\phi)}{2N} \;\ge\; p_s\,\frac{p_sN + 1}{2},
+\]
+and dividing by $p_s$ gives the bound.
+\end{proof}
+
+For \eqref{eq:lookbound}: before its first look at the missing person the drone has taken at least one look at each of $J - 1$ others, and by \eqref{eq:kmin} it takes at least $K_{\min}$ at the missing person; each look takes $t_d$. The proof uses nothing about the planner, and it uses the wide camera only through the fact that it cannot tell people apart. A drone that could (clothing, or a face network that worked from 200 m) would escape the bound, which is the pixel budget of Section~\ref{sec:budget} seen from the other side.
+
+\subsection{The planner's objective}\label{app:planner}
+
+\paragraph{Wide frames.} For one path cell let $u$ be the probability that the missing person is there unseen, $\lambda$ the mean number of unseen people there, $\kappa$ the mean number of false boxes and $p$ the probability that the frames of a roadmap leg detect a person standing there (one minus what the leg leaves by Proposition~\ref{prop:bayes}\,ii). A new detection appears in the cell with probability $b = 1 - e^{-(\lambda p + \kappa)}$ if the missing person is not there and $a = 1 - (1-p)(1-b)$ if they are, so the information between the two is
+\begin{equation}\label{eq:iwide}
+I_c = H_2\big(u\,a + (1-u)\,b\big) - u\,H_2(a) - (1-u)\,H_2(b),\qquad H_2(x) = -x\ln x - (1-x)\ln(1-x),
+\end{equation}
+and $I_{\rm wide}(\mathcal P)$ in \eqref{eq:rate} is the sum of \eqref{eq:iwide} over the cells in view and the legs of $\mathcal P$, with $u$ and $\lambda$ multiplied by what each leg leaves before the next is counted. $I_c$ vanishes where $p = 0$ (out of the frame, hidden, or too far by Proposition~\ref{prop:footprint}) and where $u = 0$ (ground already seen), so unseen ground in sight is worth flying past and seen ground is not.
+
+\paragraph{Ratio and weighted difference.} The textbook's criterion (24.27) trades distance against information with weights chosen by hand. The ratio \eqref{eq:rate} is the same trade with the weight determined by the problem.
+
+\begin{proposition}\label{prop:ratio}
+Let each plan $\mathcal P$ of a finite set have information $I(\mathcal P) \ge 0$ and duration $T(\mathcal P) > 0$, and let $R^* = \max_{\mathcal P} I(\mathcal P)/T(\mathcal P)$. Then $\max_{\mathcal P}\big[I(\mathcal P) - R^*\,T(\mathcal P)\big] = 0$, and the plans that attain it are exactly those that attain $R^*$.
+\end{proposition}
+\begin{proof}
+$I(\mathcal P) - R^*T(\mathcal P) = T(\mathcal P)\,\big(I(\mathcal P)/T(\mathcal P) - R^*\big) \le 0$, with equality exactly when $I/T = R^*$.
+\end{proof}
+
+So the plan flown maximises information less $R^*$ times flight time: (24.27) with time for distance and the weight equal to the best rate available, the price of a second of flight in nats. This is the parametric form of a fractional programme \cite{dinkelbach1967}. Two consequences. A long plan that gathers much is not preferred to a short one that gathers little unless its \emph{rate} is higher, which is why the drone stops for the people it finds on the way instead of sweeping (Section~\ref{sec:analysis}, first sight). And the comparison is free of units and of tuning: the only numbers the planner needs are those of the sensor laws and the flight-time model.
+
+\subsection{The vehicle}\label{app:vehicle}
+
+\paragraph{Hover, top speed and acceleration.} In a steady hover in wind $w$ the forces in \eqref{eq:quad} balance: $u_1\cos\theta = mg$ vertically and $u_1\sin\theta = \tfrac12\rho\,C_DS\,w^2$ horizontally (7.36), which is \eqref{eq:tilt}. Read backwards with $\theta$ at the tilt limit it gives the largest airspeed that can be held,
+\[ v_{\max} = \sqrt{2mg\tan\theta_{\max}/(\rho\,C_DS)} = \numvtop\ \text{m/s}, \] and in still air the largest horizontal acceleration at constant height, $g\tan\theta_{\max} = \numamax$ m/s$^2$. The planner's $a = 3$ m/s$^2$ needs $\numatilt^\circ$.
+
+\begin{proposition}\label{prop:flight}
+A point that starts and ends at rest, moves along a straight leg of length $D$ at speed at most $v$ and with acceleration of magnitude at most $a$, needs at least the time $T(D)$ of \eqref{eq:leg}. In time $\tau$ from rest to rest it covers at most $\mathcal D(\tau) = a\tau^2/4$ for $\tau \le 2v/a$ and $v\,(\tau - v/a)$ after that.
+\end{proposition}
+\begin{proof}
+Let $s(t)$ be the speed along the leg, $0 \le t \le \tau$. From $s(0) = s(\tau) = 0$ and $\lvert\dot s\rvert \le a$, $s(t) \le \min\{at,\ a(\tau - t),\ v\}$, and the distance is the integral of $s$. For $\tau \le 2v/a$ the bound is a triangle of area $a\tau^2/4$; otherwise a trapezoid of area $v\tau - v^2/a$. This is $\mathcal D(\tau)$, attained by accelerating, cruising and braking at the limits. Solving $\mathcal D(\tau) = D$ for $\tau$ gives the two cases of \eqref{eq:leg}, which meet at $D = v^2/a$.
+\end{proof}
+
+So \eqref{eq:leg} is the fastest hover-to-hover flight the limits allow, and $\mathcal D(\tau)$ is the function used in the bound \eqref{eq:tau}: in still air no drone with these limits can be hovering in the cone sooner than $\tau^*$. With a tail wind the ground speed $v_g$ of \eqref{eq:leg} exceeds $v_a$, so the bound is used for calm air only (Table~\ref{tab:time}, Figs.~\ref{fig:search}b and~\ref{fig:searchmore}b).
+
+\paragraph{Ground speed in wind.} The velocity over the ground is the velocity through the air plus the wind (7.16). To fly a leg of direction $\mathbf e$ at airspeed $v_a$ the drone heads off the track by a crab angle $\chi$ with $v_a\sin\chi = \lVert\bar{\boldsymbol\upsilon}_\perp\rVert$, so that the cross component of the wind is cancelled; what is left along the track is $v_g = v_a\cos\chi + \bar{\boldsymbol\upsilon}\cdot\mathbf e$, the $v_g$ of \eqref{eq:leg}. The wind in the experiments blows across the island, so a leg along it in 10 m/s is flown crabbed by $\numxcrabten^\circ$ at $\numxvgcrossten$ m/s over the ground (5 m/s: $\numxcrabfive^\circ$, $\numxvgcrossfive$ m/s). Flight along the island is slowed in that proportion and no more, which fits wind alone costing the search only tens of seconds (Table~\ref{tab:experiments}).
+
+\paragraph{Why position lags tilt.} About hover the model \eqref{eq:quad} reduces to (7.41)--(7.42): $\ddot x = g\,\theta$ and $\ddot y = -g\,\phi$ for small angles, and $J_{xx}\ddot\phi = u_2$, $J_{yy}\ddot\theta = u_3$. Position is four integrations away from the moment that causes it, $x^{(4)} = (g/J_{yy})\,u_3$: a wanted change of position must first become a tilt. The cascade follows that chain. The inner loop $u_3 = J_{yy}\big[\omega_a^2(\theta_d - \theta) - 2\zeta_a\omega_a\dot\theta\big]$ makes the tilt follow its command as $\omega_a^2/(s^2 + 2\zeta_a\omega_as + \omega_a^2)$; the outer loop asks for the tilt $\theta_d = \big[\omega_p^2(x_d - x) + 2\zeta_p\omega_p(\dot x_d - \dot x)\big]/g$, limited to $30^\circ$. With $\omega_a = \numxpoleatt$ rad/s, \numwnloop{} times $\omega_p = \numxpolepos$ rad/s, the inner loop is close to one at the frequencies of the outer, which then behaves as $\omega_p^2/(s^2 + 2\zeta_p\omega_ps + \omega_p^2)$ with a double pole at $-\omega_p$ (critically damped, $\zeta_p = 1$). Figure~\ref{fig:wind} checks the tilt \eqref{eq:tilt} and the flight time \eqref{eq:leg} on the full nonlinear model with this controller.
+
+\subsection{First sight: the random-search law}\label{app:firstsight}
+
+A camera that detects across a width $W$ and moves at speed $v$ sweeps the area $Wv\,dt$ in $dt$. If the sweep falls at random relative to a person equally likely to be anywhere in an area $\lvert\mathcal W\rvert$, the person is first seen in $dt$, given not before, with probability $\gamma\,dt$, $\gamma = Wv/\lvert\mathcal W\rvert$ (13.5). Hence $P(\text{seen by } t) = 1 - e^{-\gamma t}$ (13.12), with mean $1/\gamma$. Take the camera, as that law does, to see with certainty everything within the width $W$ and nothing outside it. Then for any path the area swept by time $t$ is at most $Wvt$, so $P(\text{seen by } t) \le \min(1, \gamma t)$ and the mean time is at least $\int_0^{1/\gamma}(1 - \gamma t)\,dt = 1/(2\gamma)$, attained by a sweep that never covers ground twice. The width is that of the wide frame on the ground at the range $g_{50} = \numdetrange$ m where $P_D = \tfrac12$ (Proposition~\ref{prop:footprint}): with the camera a height $z$ up and tilted $\tau_c = 35^\circ$ below the horizon, a ground point $g_{50}$ ahead is $g_{50}\cos\tau_c + z\sin\tau_c$ along the optical axis, and $W = 2\,(g_{50}\cos\tau_c + z\sin\tau_c)\tan(\theta_h/2) = \numsweepwidth$ m for the horizontal field of view $\theta_h = 70.5^\circ$.

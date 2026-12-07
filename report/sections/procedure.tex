@@ -2,7 +2,17 @@
 
 The work has five steps, each a script that can be run again (Appendix~\ref{app:code} lists the commands).
 
-\paragraph{1. The island, twice.} Building outlines, paths, land cover and tree positions are taken from OpenStreetMap \cite{osm}; building steps, roof heights and the height and crown size of each tree are measured from the city's 2017 airborne lidar survey \cite{lidar2017}. One set of scripts turns these into meshes for Unreal Engine 5.8 (the Queensboro Bridge and the five Cornell Tech buildings are modelled by hand on their mapped footprints) and into the \emph{Python world}: building solids, a roof-height raster, tree crowns as ellipsoids with trunks, and the path network. Two tests tie them together: a depth image rendered straight down is compared with the Python height raster, and for 2000 random pairs of a drone position and a face the Python line-of-sight test (9.72) is compared with what the render shows (Fig.~\ref{fig:sight}).
+\begin{figure}[t]
+\centering
+\begin{tabular}{@{}c@{\hspace{2mm}}c@{\hspace{2mm}}c@{}}
+\includegraphics[height=3.9cm]{figures/sim/island_campus.jpg} &
+\includegraphics[height=3.9cm]{figures/sim/wide.jpg} &
+\begin{tabular}[b]{@{}c@{}}\includegraphics[height=1.9cm]{figures/sim/zoom_match.jpg}\\[1mm]\includegraphics[height=1.9cm]{figures/sim/reference.jpg}\end{tabular}
+\end{tabular}
+\caption{The simulation. Left: the island built in Unreal Engine from map and lidar data, looking north over the Cornell Tech campus to the Queensboro Bridge. Middle: one wide frame from 30 m up with the detector's \numxwideboxes{} boxes. Right: a zoom look from \numxzoomrange{} m (top), scored $z = \numxzoomz$ against the reference photo (bottom). Figures~\ref{fig:island} to \ref{fig:yaw} show more.}\label{fig:sim}
+\end{figure}
+
+\paragraph{1. The island, twice.} Building outlines, paths, land cover and tree positions are taken from OpenStreetMap \cite{osm}; building steps, roof heights and the height and crown size of each tree are measured from the city's 2017 airborne lidar survey \cite{lidar2017}. One set of scripts turns these into meshes for Unreal Engine 5.8 (Fig.~\ref{fig:sim}; the Queensboro Bridge and the five Cornell Tech buildings are modelled by hand on their mapped footprints) and into the \emph{Python world}: building solids, a roof-height raster, tree crowns as ellipsoids with trunks, and the path network. Two tests tie them together: a depth image rendered straight down is compared with the Python height raster, and for 2000 random pairs of a drone position and a face the Python line-of-sight test (9.72) is compared with what the render shows (Fig.~\ref{fig:sight}).
 
 \paragraph{2. The people.} The crowd is drawn from \numfitpeople{} synthetic people (Epic's MetaHuman presets \cite{metahuman}), each with a reference photo rendered face-on. A walk cycle is played on each body at a rate set by the person's hip height, so that a planted foot stays planted at the person's own speed. A crowd file, one per random seed, holds everyone's face, speed and route, and the Python world and the renderer read the same file. Each person is also drawn with an identifier in a separate mask, which gives the truth for every frame: who is where in the image and how much of them is visible.
 

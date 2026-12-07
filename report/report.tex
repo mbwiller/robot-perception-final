@@ -3,6 +3,7 @@
 %  Compile, from report/:   pdflatex report && pdflatex report
 %  Numbers:  numbers.tex         written by src/analysis_numbers.py (model parameters, closed forms, experiments)
 %            numbers_report.tex  written by src/report_numbers.py   (sensor fits, searches with Unreal in the loop)
+%            numbers_extra.tex   written by src/extra_numbers.py    (Appendix A; also walk_table.tex and figures/sim/)
 %  Figures:  figures/*.pdf       drawn by src/make_figures.py and src/report_numbers.py
 %  No number in the text is typed by hand unless it is a constant of the model (MODEL_SPEC.md).
 % =====================================================================================================
@@ -39,38 +40,40 @@
 
 \input{numbers}
 \input{numbers_report}
+\input{numbers_extra}
 
-% Where the video is. Set this before the report is submitted.
-\newcommand{\videolink}{\textbf{[link to the video: to be added]}}
+% Where the video is: a shared folder (anyone with the link can view) and the name of the file in it.
+\newcommand{\videolink}{\url{https://drive.google.com/drive/folders/1ek3BDcGI65y22g462-gbMGfWdmnZJspo}}
+\newcommand{\videohref}[1]{\href{https://drive.google.com/drive/folders/1ek3BDcGI65y22g462-gbMGfWdmnZJspo}{#1}}
+\newcommand{\videofile}{\path{n16_s0001_present_midday_w0_v10000_info_walk.mp4}}
 
 \begin{document}
 
 \begin{titlepage}
 \centering
-\vspace*{0.3cm}
+\vspace*{-0.2cm}
 {\large CEE/MAE 5810 \& ECE 5240, Robot Perception\\[2pt] Cornell University, Fall 2026\par}
 \vspace{0.3cm}
 {\small Final Project Report\par}
-\vspace{0.8cm}
+\vspace{0.45cm}
 {\LARGE\bfseries Finding One Face in a Crowd\par}
-\vspace{0.55cm}
+\vspace{0.45cm}
 {\Large An information-driven drone search for a missing person,\\[3pt] with two neural networks modelled as sensors\par}
-\vspace{0.8cm}
+\vspace{0.45cm}
 {\large Matthew Willer\par}
 \vspace{0.35cm}
 {\small Team: Matthew Willer and Johnpaul Okafor. The renders of the two measurement campaigns and the searches with the renderer in the loop on the second machine were run by Johnpaul Okafor, who also made the walking animation. The models, the planner, the analysis and this report are my own.\par}
-\vspace{0.6cm}
+\vspace{0.35cm}
 {\large December 7, 2026\par}
-\vspace{0.6cm}
+\vspace{0.35cm}
 \begin{minipage}{0.92\textwidth}\small
 \begin{center}\textbf{Abstract}\end{center}\vspace{-4pt}
-\noindent A quadrotor searches the south of Roosevelt Island for one missing person among a walking crowd. It starts with a map, one reference photo and no knowledge of where anybody is. A wide camera with a person detector shows where people are; a zoom camera with a face network can say who somebody is, but only from in front of their face, near enough and in a sharp frame. The objective is classification, posed as the textbook's treasure hunt with two extensions: the targets move, and what a measurement is worth depends on the direction it is taken from. The two networks are modelled as sensors, a Bernoulli detection law and a Gaussian score law whose separation $d'$ depends on range, angle to the face, the drone's motion, wind, light and visibility. Both are fitted to \numfitrows{} rendered images of \numfitpeople{} synthetic people: the face law is within 20\,\% of the measured separation in \numfitfacecellsok{} of the \numfitfacecells{} grid cells where a look is worth taking, the detection law within 0.1 in \numfitdetcellsok{} of \numfitdetcells, short of the 90\,\% set as its test. From the models I derive the set of positions from which a look is worth taking (a cone that turns and moves with the person, with a closed-form reach), bounds on what one look can prove and on the time any policy needs, and the vehicle's limits in wind. The planner is an information roadmap that maximises expected entropy reduction per second of flight. In simulation with the sensors drawn from these laws, over \numexprunsbase{} random crowds of 16, it names the missing person in \numexpnamedbase\,\% of the searches in which they are there, in a median of \numexpmedianbase{} s, against \numexpnamednearest\,\% and \numexpmediannearest{} s for going to the nearest person first, and it concludes ``not on the island'' in \numexpabsentbase\,\% of the crowds without them, which the baselines do in at most \numexpabsentroute\,\%. \numloopsentence
+\noindent A quadrotor searches the south of Roosevelt Island for one missing person among a walking crowd. It starts with a map, one reference photo and no knowledge of where anybody is. A wide camera with a person detector shows where people are; a zoom camera with a face network can say who somebody is, but only from in front of their face, near enough and in a sharp frame. The objective is classification, posed as the textbook's treasure hunt with two extensions: the targets move, and what a measurement is worth depends on the direction it is taken from. The two networks are modelled as sensors, a Bernoulli detection law and a Gaussian score law whose separation $d'$ depends on range, angle to the face, the drone's motion, wind, light and visibility. Both are fitted to \numfitrows{} rendered images of \numfitpeople{} synthetic people: the face law is within 20\,\% of the measured separation in \numfitfacecellsok{} of the \numfitfacecells{} grid cells where a look is worth taking, the detection law within 0.1 in \numfitdetcellsok{} of \numfitdetcells, short of the 90\,\% set as its test. From the models I derive the set of positions from which a look is worth taking (a cone that turns and moves with the person, with a closed-form reach), bounds on what one look can prove and on the time any policy needs, and the vehicle's limits in wind. The planner is an information roadmap that maximises expected entropy reduction per second of flight. In simulation with the sensors drawn from these laws, over \numexprunsbase{} random crowds of 16, it names the missing person in \numexpnamedbase\,\% of the searches in which they are there, in a median of \numexpmedianbase{} s, against \numexpnamednearest\,\% and \numexpmediannearest{} s for going to the nearest person first, and it concludes ``not on the island'' in \numexpabsentbase\,\% of the crowds without them, which the fixed route and the nearest-person rule do in at most \numexpabsentroute\,\%. \numloopsentence
 \end{minipage}
-\vfill\vspace{0.4cm}
+\vfill\vspace{0.25cm}
 \begin{minipage}{0.92\textwidth}\small\raggedright
-\textbf{Media submitted with this report.} (i) A video of one search with the renderer in the loop: \videolink. Each frame shows the map with the drone's path and the people it is tracking, the wide camera with the detector's boxes, the latest zoom look beside the reference photo with its score, and the probabilities. (ii) The figures of this report, drawn by the code. (iii) The code of the model, the simulation, the experiments and the figures. All faces are synthetic.
+\textbf{Media submitted with this report.} (i) A video of one search with the renderer in the loop, in the folder \videolink{} (the file \videofile, 2.5 minutes): each frame shows the map with the drone's path, its tracks and the face cone of the person it is approaching, the wide frame with the detector's boxes, the latest zoom look beside the reference photo with its score, and the probabilities (frames in Figs.~\ref{fig:screen} and~\ref{fig:screenb}). (ii) The slides presented on December 7. (iii) The figures of this report, drawn by the code. (iv) The code of the model, the simulation, the experiments and the figures, also at \url{https://github.com/mbwiller/robot-perception-final}. All faces are synthetic.
 \end{minipage}
-\vspace{0.3cm}
 \end{titlepage}
 
 \input{sections/intro}
