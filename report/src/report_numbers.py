@@ -19,6 +19,7 @@ earlier searches are called ..._onebox, people standing, and ..._walk). Those ar
 counted in the agreement figure.
 """
 import argparse
+import csv
 import hashlib
 import json
 import pathlib
@@ -80,6 +81,9 @@ def fits():
         macro("fitwalkfactor", w["factor"], "%.2f")
         macro("fitwalklooks", w["looks"], "%d")
         macro("fitwalkruns", w["runs"], "%d")
+        if "lowest" in w:
+            macro("fitwalklow", w["lowest"], "%.1f")
+            macro("fitwalkhigh", w["highest"], "%.1f")
     s = loop.get("in the standing pose")
     if s:
         macro("fitstandfactor", s["factor"], "%.2f")
@@ -215,7 +219,7 @@ def place(d, py):
     r = d["result"]
     same = [t for o, t, _ in py["draws"] if o == r["outcome"]]
     out = {"n": len(py["draws"]), "same": len(same)}
-    if same and r["outcome"] in ("right", "wrong_absent", "wrong_person"):
+    if same and r["outcome"] == "right":                              # a wrong answer is not timed against the model
         t = np.array(same)
         out.update(median=float(np.median(t)), lo=float(np.percentile(t, 10)), hi=float(np.percentile(t, 90)),
                    pct=float(np.mean(t <= r["time"])))
@@ -241,14 +245,14 @@ def loops(draws, workers):
         return
     py = python_tier(runs, draws, workers)
     rows, placed = [], []
-    for d in sorted(runs, key=lambda d: (not d["_j5"], d["result"]["target"] is None, d["conditions"]["light"], d["conditions"]["visibility"] < 5000, d["result"]["seed"])):
+    for d in sorted(runs, key=lambda d: (not d["_j5"], d["result"]["seed"], d["run"])):
         r, c = d["result"], d["conditions"]
         p = place(d, py[d["run"]])
         looks = [k for k in d["looks"] if k.get("kind", "look") == "look"]
         mine = [k for k in looks if r["target"] is not None and k.get("person") == r["target"] and k.get("z") is not None]
         others = [k for k in looks if k.get("person") != r["target"] and k.get("z") is not None]
         placed.append((d, p, mine, others, looks))
-        who = "planned, walking" if d["_j5"] else ("earlier, standing" if "onebox" in d["run"] else "earlier, walking")
+        who = "planned" if d["_j5"] else ("earlier, standing" if "onebox" in d["run"] else "earlier, walking")
         answer = OUTCOME[r["outcome"]] if r["target"] is not None or r["outcome"] != "right" else "right (``not here'')"
         py_txt = "%.0f (%.0f--%.0f)" % (p["median"], p["lo"], p["hi"]) if "median" in p else "--"
         pos = ("%.0f\\,\\%%" % (100 * p["pct"])) if "pct" in p else "--"
@@ -267,6 +271,58 @@ def loops(draws, workers):
     macro("loopplaced", len(comparable), "%d")
     macro("loopinside", sum(x[1]["inside"] for x in comparable), "%d")
     macro("loopdraws", draws, "%d")
+    macro("loopwrongabsent", sum(x[0]["result"]["outcome"] == "wrong_absent" for x in use), "%d")
+    macro("loopslower", sum(x[0]["result"]["time"] > x[1]["hi"] for x in comparable), "%d")
+    macro("loopfaster", sum(x[0]["result"]["time"] < x[1]["lo"] for x in comparable), "%d")
+    macro("loopabovemedian", sum(x[0]["result"]["time"] > x[1]["median"] for x in comparable), "%d")
+    if comparable:
+        macro("looptimeratio", float(np.median([x[0]["result"]["time"] / x[1]["median"] for x in comparable])), "%.1f")
+    macro("looppresent", sum(x[0]["result"]["target"] is not None for x in use), "%d")
+    macro("loopabsent", sum(x[0]["result"]["target"] is None for x in use), "%d")
+    macro("loophours", sum(x[0].get("wall_s", 0.0) for x in use) / 3600.0, "%.1f")
+    wall = [x[0]["wall_s"] / 60.0 for x in use if "wall_s" in x[0]]
+    if wall:
+        macro("loopwallmin", min(wall), "%.0f")
+        macro("loopwallmax", max(wall), "%.0f")
+    # the detector in these searches against the law, and the search that ended wrong
+    sys.path.insert(0, str(SIM / "model"))
+    import sensors as SN
+    from params import Conditions, Params
+    PP = Params()
+
+    def frames(d, only_target=False):
+        f = LOOPS / (d["run"] + ".detections.csv")
+        if not f.exists():
+            return None
+        c = d["conditions"]
+        cond = Conditions(light=c["light"], wind=c["wind"], visibility=c["visibility"])
+        rows = [q for q in csv.DictReader(open(f)) if q["person"] != ""]
+        if only_target:
+            rows = [q for q in rows if q["person"] == str(d["result"]["target"])]
+        if not rows:
+            return 0, 0, 0.0
+        pd = SN.p_detect(np.array([float(q["nu"]) for q in rows]), np.array([float(q["slant_m"]) for q in rows]),
+                         np.radians([float(q["elev_deg"]) for q in rows]), cond, PP)
+        return len(rows), sum(q["detected"] == "1" for q in rows), float(np.sum(pd))
+    al = [frames(x[0]) for x in use]
+    al = [q for q in al if q]
+    if al:
+        macro("loopdetframes", thousands(sum(q[0] for q in al)))
+        macro("loopdetshare", 100.0 * sum(q[1] for q in al) / sum(q[2] for q in al), "%.0f")
+    for x in use:
+        r = x[0]["result"]
+        if r["outcome"] == "wrong_absent":
+            q = frames(x[0], only_target=True)
+            dr = py[x[0]["run"]]["draws"]
+            macro("loopwrongseed", r["seed"], "%d")
+            macro("loopwrongtime", r["time"], "%.0f")
+            macro("loopwronglooked", r.get("people_looked", 0), "%d")
+            macro("loopwrongsame", sum(o == "wrong_absent" for o, _, _ in dr), "%d")
+            macro("loopwrongpyright", sum(o == "right" for o, _, _ in dr), "%d")
+            if q:
+                macro("loopwrongframes", q[0], "%d")
+                macro("loopwrongdetected", q[1], "%d")
+                macro("loopwronglaw", q[2], "%.0f")
     mine = [k for x in use for k in x[2]]
     others = [k for x in use for k in x[3]]
     looks = [k for x in use for k in x[4]]
@@ -296,8 +352,8 @@ def loops(draws, workers):
     what = "searches" if j5 else "earlier searches"
     s = ("In %d %s with the renderer and both networks in the loop the drone gives the right answer in %d" % (n, what, right))
     if npl:
-        s += ("; its time lies inside the middle 80\\,\\%% of the model's own times on the same crowd in %d of the %d searches whose "
-              "answer the model also reaches." % (ins, npl))
+        s += ("; its time lies inside the middle 80\\,\\%% of the model's own times on the same crowd in %d of the %d searches that "
+              "end right." % (ins, npl))
     else:
         s += "."
     macro("loopsentence", s)
@@ -316,7 +372,7 @@ def figure(placed):
         rows = [x for x in rows if x[0]["_j5"]]
     if not rows:
         return
-    fig, ax = plt.subplots(figsize=(6.3, 1.0 + 0.17 * len(rows)))
+    fig, ax = plt.subplots(figsize=(6.3, 1.0 + 0.15 * len(rows)))
     for i, (d, p, *_ ) in enumerate(rows):
         y = len(rows) - 1 - i
         r, c = d["result"], d["conditions"]
@@ -334,9 +390,9 @@ def figure(placed):
     ax.spines["left"].set_visible(False)
     ax.set_xlabel("time to the answer (s)")
     ax.plot([], [], "o", ms=5, mfc=MF.CAT[1], mec=MF.CAT[1], label="renderer and networks in the loop")
-    ax.plot([], [], color=MF.SEQ[2][0], lw=5, label="Python tier, same crowd: middle 80 % and median")
+    ax.plot([], [], color=MF.SEQ[2][0], lw=5, label="Python tier, same crowd")
     ax.legend(loc="lower left", bbox_to_anchor=(-0.02, 1.0), ncol=2, fontsize=7, borderaxespad=0.2)
-    fig.subplots_adjust(left=0.40, right=0.985, top=1.0 - 0.24 / (1.0 + 0.17 * len(rows)), bottom=0.42 / (1.0 + 0.17 * len(rows)))
+    fig.subplots_adjust(left=0.40, right=0.985, top=1.0 - 0.24 / (1.0 + 0.15 * len(rows)), bottom=0.42 / (1.0 + 0.15 * len(rows)))
     fig.savefig(ROOT / "figures" / "loop.pdf")
     fig.savefig(ROOT / "figures" / "loop.png")
     plt.close(fig)

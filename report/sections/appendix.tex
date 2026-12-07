@@ -106,16 +106,18 @@ cells within tolerance & \multicolumn{2}{r@{\qquad}}{\numfitfacecellsok{} of \nu
 \end{table}
 
 \begin{table}[H]
-\centering\footnotesize\setlength{\tabcolsep}{3pt}
-\caption{Searches with the renderer and both networks in the loop, 16 people: the planned searches, with people walking, and three earlier ones on the first machine. Last two columns: the Python tier on the same crowd, \numloopdraws{} draws of the sensors (median and middle 80\,\% of the times of the draws that end the same way), and the share of those draws that were faster than the rendered search.}\label{tab:loop}
+\centering\footnotesize\setlength{\tabcolsep}{2pt}
+\caption{Searches with the renderer and both networks in the loop, 16 people: the ten planned searches, with people walking, and three earlier ones on the first machine. ``People'' is how many different people the drone looked at. Last two columns: the Python tier on the same crowd, \numloopdraws{} draws of the sensors (median and middle 80\,\% of the times of the draws that end right), and the share of those draws that were faster than the rendered search; a wrong answer is not timed against them.}\label{tab:loop}
 \begin{tabular}{@{}lrllrrrrr@{}}
 \toprule
- & crowd & conditions & answer & time (s) & looks & people looked at & Python tier (s) & position \\
+ & crowd & conditions & answer & time (s) & looks & people & Python tier (s) & position \\
 \midrule
 \rawinput{loop_table.tex}
 \bottomrule
 \end{tabular}
 \end{table}
+
+\noindent The three earlier searches had already changed the model twice. In one wide frame in eight the detector put a second box on half of a person, and one search made 371 tracks and took 1218 s; a box that lies mostly inside a stronger one is now dropped. And the missing person scored 6.2 to 6.5 where the law said 8.4 to 10.3, because the reference photo and most of campaign A have the sun $65^\circ$ to one side of the face; hence $g_{\rm light} = \numgsun$ at midday.
 
 \section{Code and how to run it}\label{app:code}
 

@@ -252,7 +252,7 @@ def loop_looks(P):
     brings the law onto the scores (least squares). This is where params.py's g_walk comes from."""
     out = {}
     for group in ("walking", "in the standing pose"):
-        zs, ds, lines = [], [], []
+        zs, ds, lines, each = [], [], [], []
         for f in sorted((SIM / "data" / "closed_loop").glob("*.json")):
             log = json.loads(f.read_text())
             walking = "g_walk" in log or log["run"].endswith("_walk")     # logs from before 6 Dec do not say
@@ -265,10 +265,12 @@ def loop_looks(P):
                 z, d = np.array(lk).T
                 zs += list(z)
                 ds += list(d)
+                each.append(float(z.mean() / d.mean()))
                 lines.append("    %-52s %-9s %2d looks, score %.1f, law %.1f" % (log["run"], log.get("reference", ""), len(z), z.mean(), d.mean()))
         if zs:
             zs, ds = np.array(zs), np.array(ds)
-            out[group] = {"looks": len(zs), "runs": len(lines), "factor": float(zs @ ds / (ds @ ds))}
+            out[group] = {"looks": len(zs), "runs": len(lines), "factor": float(zs @ ds / (ds @ ds)),
+                          "lowest": min(each), "highest": max(each)}
             print("  people %s: %d looks at the missing person in %d searches, score %.2f of the law for a standing person"
                   % (group, len(zs), len(lines), out[group]["factor"]))
             print("\n".join(lines))

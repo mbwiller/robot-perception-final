@@ -1,0 +1,273 @@
+% =====================================================================================================
+%  Finding One Face in a Crowd -- slides for the presentation of 7 Dec 2026
+%  Compile, from report/:   pdflatex slides && pdflatex slides
+%  The numbers are the report's own (numbers.tex, numbers_report.tex) and the figures are the report's.
+% =====================================================================================================
+\documentclass[aspectratio=169,10pt]{beamer}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[sc]{mathpazo}
+\usepackage{amsmath,amssymb,bm}
+\usepackage{graphicx,booktabs,array}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit}
+
+% plain: white, serif, black type, no decoration
+\usetheme{default}
+\usefonttheme{serif}
+\setbeamertemplate{navigation symbols}{}
+\setbeamercolor{normal text}{fg=black,bg=white}
+\setbeamercolor{frametitle}{fg=black}
+\setbeamercolor{structure}{fg=black}
+\setbeamerfont{frametitle}{series=\bfseries,size=\large}
+\setbeamertemplate{frametitle}{\vspace{3mm}\insertframetitle\par\vspace{-1mm}\rule{\linewidth}{0.4pt}}
+\setbeamertemplate{itemize item}{\raisebox{0.15ex}{\scriptsize$\bullet$}}
+\setbeamertemplate{itemize subitem}{--}
+\setbeamersize{text margin left=9mm,text margin right=9mm}
+\setbeamertemplate{footline}{\hfill{\color{black!55}\scriptsize Willer and Okafor, Finding One Face in a Crowd\quad\insertframenumber/\inserttotalframenumber}\hspace{9mm}\vspace{2.5mm}}
+\setlength{\parskip}{0.45em}
+\newcounter{fig}
+\newcommand{\figcap}[1]{\refstepcounter{fig}{\footnotesize\textbf{Figure \thefig:} #1\par}}
+\newcommand{\src}[1]{{\color{black!55}\scriptsize #1\par}}
+
+\input{numbers}
+\input{numbers_report}
+\makeatletter\newcommand{\rawinput}[1]{\@@input #1 }\makeatother
+
+\begin{document}
+
+% ------------------------------------------------------------------------------------------------ 1
+\begin{frame}[plain]
+\vspace{12mm}
+{\LARGE\bfseries Finding One Face in a Crowd\par}
+\vspace{2mm}
+{\large Active perception for a drone that searches for a missing person\par}
+\vspace{9mm}
+Matthew Willer and Johnpaul Okafor\par
+\vspace{2mm}
+{\small CEE/MAE 5810 / ECE 5240 Robot Perception, final project\par Cornell Tech, 7 December 2026\par}
+\vfill
+\src{All faces in this project are synthetic. The person is missing, not wanted.}
+\vspace{6mm}
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------ 2
+\begin{frame}{The problem}
+\begin{columns}[T,onlytextwidth]
+\column{0.42\textwidth}\setlength{\parskip}{0.5em}
+Somebody is missing and may be walking on Roosevelt Island, among other people. A quadrotor has a map and one photo.
+
+\begin{itemize}\setlength{\itemsep}{0.25em}
+\item A \textbf{wide camera} with a person detector shows where people are, not who they are.
+\item A \textbf{zoom camera} with a face network says who a person is, but only from in front of the face, near enough, without smear.
+\item Faces point where people walk, and people keep walking.
+\end{itemize}
+
+Where to fly next depends on what the drone believes.
+\column{0.55\textwidth}\setlength{\parskip}{0.5em}
+\includegraphics[width=0.9\linewidth]{figures/screen.jpg}\par\vspace{1mm}
+\figcap{One moment of a search in the simulation: map and belief, the wide frame, and a zoom look beside the reference photo.}
+\end{columns}
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------ 3
+\begin{frame}{A treasure hunt whose targets move and face one way}
+The objective is \textbf{classification}: decide which person, if any, is the one on the photo. We pose it as the treasure hunt of the course (Problem 24.2), with two changes: the C-targets move, and a measurement is worth something only from in front of the face.
+
+\begin{center}
+\scalebox{0.74}{%
+\begin{tikzpicture}[box/.style={draw, rounded corners=1.5pt, align=center, inner sep=3.5pt, minimum height=9mm}, >={Stealth[length=2mm]}]
+\node[box] (wide) at (0,0) {Wide camera $+$\\ person detector, $P_D$};
+\node[box] (zoom) at (4.6,0) {Zoom camera $+$\\ face network, $d'$};
+\node[draw, densely dashed, rounded corners=2pt, inner sep=5pt, fit=(wide)(zoom)] (cams) {};
+\node[box] (scene) at (2.3,1.7) {People walking the paths (one Markov chain each);\ \ wind, light, visibility};
+\node[box] (belief) at (2.3,-1.9) {Belief over ``who and where'' (Bayes' rule)};
+\node[box] (plan) at (8.6,-1.9) {Planner: information\\ roadmap, nats per second};
+\node[box] (quad) at (8.6,0) {Quadrotor and\\ gimbal in wind};
+\draw[->] (scene) -- (scene |- cams.north);
+\draw[->] (wide.south) -- node[left, pos=0.62]{\footnotesize where people are\ } (wide.south |- belief.north);
+\draw[->] (zoom.south) -- node[right, pos=0.62]{\footnotesize \ who a person is} (zoom.south |- belief.north);
+\draw[->] (belief) -- (plan);
+\draw[->] (plan) -- node[right]{\footnotesize path, then a look} (quad);
+\draw[->] (quad) -- node[above]{\footnotesize pose} (cams.east);
+\end{tikzpicture}}
+\end{center}
+\vspace{-2mm}
+\figcap{The perception loop. Both networks are pretrained and are treated as sensors to be modelled; the flight policy is planned from the model, not learned.}
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------ 4
+\begin{frame}{The two networks as measurement models}
+\textbf{Wide camera and detector.} A person of whom the share $\nu$ is in view, $h$ pixels tall, is detected with probability
+\[
+P_D = \Phi\Big(a_h\ln\frac{\nu\,h}{h_{50}} + a_C\ln C_{\rm rel}(r,V) - a_L\,\mathbf 1[\text{dusk}]\Big),\qquad
+C_{\rm rel} = \frac{1}{1 + K_s\,(e^{3.912\,r/V} - 1)} .
+\]
+\textbf{Zoom camera and face network.} The scaled score $z$ is normal with unit variance, with mean 0 for a stranger and, for the person on the photo, mean
+\[
+d' = d'_{\max}\; g_{\rm res}(n_e)\; g_{\rm pose}(\alpha,\varepsilon)\; C_{\rm rel}^{\,a_f}\; g_{\rm light}\; g_{\rm walk},
+\qquad n_e = \frac{b_e}{r\sqrt{\iota^2 + k_b^2\big[(\omega t_e)^2 + (v_\perp t_e/r)^2\big]}} .
+\]
+Range $r$, yaw $\alpha$ off the face, elevation $\varepsilon$, wind (shake $\omega$), light (exposure $t_e$), visibility $V$ and the person's speed ($v_\perp$) each enter through one term.
+
+\textbf{One look cannot decide.} A look is garbage with probability $\eta = \numepsout$, so a score multiplies the odds by
+$\ell(z) = \dfrac{(1-\eta)\,\varphi(z - d') + \eta q}{(1-\eta)\,\varphi(z) + \eta q}$.
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------ 5
+\begin{frame}{Result: the C-target is a cone in front of the face}
+\begin{columns}[T,onlytextwidth]
+\column{0.36\textwidth}\setlength{\parskip}{0.5em}
+A look is worth taking where $d' \ge d_0 = \numdzero$.
+
+$d'$ falls with range and with yaw off the face, so this set is star-shaped about the face, with a reach $r_{\max}(\alpha,\varepsilon)$ in closed form.
+
+\begin{itemize}\setlength{\itemsep}{0.4em}
+\item It moves and turns with the person.
+\item Dusk, wind and fog shrink it; so does the person's own speed.
+\item The planner must arrive inside it, where the person \emph{will be}.
+\end{itemize}
+\column{0.62\textwidth}\setlength{\parskip}{0.5em}
+\includegraphics[width=0.94\linewidth]{figures/cone.pdf}\par\vspace{1mm}
+\figcap{The set of camera positions from which a look is worth taking, from the fitted face law.}
+\end{columns}
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------ 6
+\begin{frame}{Belief and planner}
+\textbf{Belief.} The drone does not know how many people there are. Its hypotheses: \emph{not on the island} ($\pi_0$); \emph{the missing person is tracked person $j$} ($\pi_j$); \emph{not yet seen, in path cell $c$} ($u_c$). Each wide frame and each look updates them by Bayes' rule; people are moved along the paths by a Markov chain. The drone answers when $\pi_j \ge 0.99$ or $\pi_0 \ge 0.99$.
+
+\textbf{Planner: an information roadmap} (Algorithm 24.1). Half the milestones are sampled where information is expected: in front of unresolved people, where they will be when the drone arrives, and within sight of ground not yet seen. Among roadmap paths $\mathcal P$, each optionally ending in a look at one person $j$, the drone flies the one with the most information per second:
+\[
+\max_{\mathcal P,\,j}\ \frac{I_{\rm wide}(\mathcal P) + P_{\rm aim}\,I\big(\pi_j,\ d'_j(\mathbf x_{\rm end}, t_{\rm arr})\big)}{T(\mathcal P) + t_{\rm slew} + t_d}.
+\]
+
+\textbf{Baselines.} A fixed lawnmower route; nearest person first; the planner without motion prediction.
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------ 7
+\begin{frame}{The simulation, in two tiers}
+\begin{columns}[T,onlytextwidth]
+\column{0.50\textwidth}\setlength{\parskip}{0.5em}
+\textbf{The island} is built in Unreal Engine from OpenStreetMap and the city's lidar survey, and again as a Python world for line of sight. \numfitpeople{} synthetic people walk the paths.
+
+\textbf{Two campaigns} measure the networks as sensors, and the two laws are fitted to them: \numfitrows{} face images scored over yaw, elevation, resolution, fog, light and smear; \numfitdetrows{} people in \numfitdetframes{} wide frames.
+
+\textbf{Python tier:} sensors drawn from the laws; \numexprunsbase{} searches per condition, \numexprunstotal{} in all.
+
+\textbf{Unreal tier:} the renderer and both networks in the loop; ten searches, to test the Python tier.
+\column{0.46\textwidth}\setlength{\parskip}{0.5em}
+\includegraphics[width=0.92\linewidth]{figures/resolution.pdf}\par\vspace{1mm}
+\figcap{Score separation against eye spacing: renders (points) and the fitted law (curves).}
+\end{columns}
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------ 8
+\begin{frame}{The sensor laws against the renders}
+\begin{columns}[T,onlytextwidth]
+\column{0.60\textwidth}\setlength{\parskip}{0.5em}
+\includegraphics[width=\linewidth]{figures/pose.pdf}\par\vspace{1mm}
+\figcap{Separation $d'$ against yaw off the face and against camera elevation: renders (points) and the law (curves).}
+\column{0.37\textwidth}\setlength{\parskip}{0.5em}
+\textbf{Face law.} Within 20\,\% of the measured separation in \numfitfacecellsok{} of \numfitfacecells{} cells where a look is worth taking (\numfitfacecellspct\,\%; the test set beforehand was 90\,\%).
+
+\textbf{Detection law.} Within 0.1 in \numfitdetcellsok{} of \numfitdetcells{} cells (\numfitdetcellspct\,\%): short of its test. It is right where detection is sure or hopeless and wrong, cell by cell, where it falls off.
+
+We kept the law and report the misfit.
+\end{columns}
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------ 9
+\begin{frame}{The search: against simpler planners}
+\begin{columns}[T,onlytextwidth]
+\column{0.58\textwidth}\setlength{\parskip}{0.5em}
+\includegraphics[width=\linewidth]{figures/search.pdf}\par\vspace{1mm}
+\figcap{Python tier, midday, calm, clear. (a) Share of searches with the right person named by a given time. (b) Time against crowd size.}
+\column{0.39\textwidth}\setlength{\parskip}{0.5em}
+{\footnotesize\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+16 people & named & median & ``not here'' \\
+\midrule
+planner & \numexpnamedbase\,\% & \numexpmedianbase{} s & \numexpabsentbase\,\% \\
+nearest first & \numexpnamednearest\,\% & \numexpmediannearest{} s & \numexpabsentnearest\,\% \\
+fixed route & \numexpnamedroute\,\% & \numexpmedianroute{} s & \numexpabsentroute\,\% \\
+\bottomrule
+\end{tabular}}
+
+\vspace{2mm}
+On the same crowds the planner is sooner than nearest-first in \numpairsoonerpctnearest\,\% of pairs and sooner than the route in \numpairsoonerpctroute\,\%.
+
+Only the planner can conclude that the person is \emph{not} there. A wrong person is named in \numexpwrongtotal{} of \numexprunstotal{} searches.
+\end{columns}
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------ 10
+\begin{frame}{The search: wind, visibility, light}
+\begin{center}
+\includegraphics[width=0.80\linewidth]{figures/conditions.pdf}
+\end{center}
+\vspace{-2mm}
+\figcap{16 people, \numexprunsbase{} searches per condition. Dots: medians; bars: quartiles.}
+\vspace{1mm}
+One at a time the conditions cost little: wind of 10 m/s a median of \numpairextrawindten{} s on the same crowds, fog of 300 m \numpairextrafog{} s, dusk \numpairextradusk{} s. Dusk \emph{with} wind is the hard corner: the long exposure and the shake together shrink the cone, and the person is named in \numexpnamedduskwind\,\% of searches.
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------ 11
+\begin{frame}{The renderer and the networks in the loop}
+\begin{columns}[T,onlytextwidth]
+\column{0.55\textwidth}\setlength{\parskip}{0.5em}
+\includegraphics[width=\linewidth]{figures/loop.pdf}\par\vspace{1mm}
+\figcap{Ten rendered searches (dots; open: wrong answer) against the Python tier on the same crowd (bar: middle 80\,\%; tick: median).}
+\column{0.42\textwidth}\setlength{\parskip}{0.5em}
+Right answer in \numloopright{} of \numloopruns; no wrong person. Inside the model's middle 80\,\% in \numloopinside{} of the \numloopplaced{} that end right.
+
+What the loop showed:
+\begin{itemize}\setlength{\itemsep}{0.3em}
+\item \textbf{The wrong answer.} The missing person stayed behind trees and was never looked at.
+\item \textbf{A forgotten track.} A first look gave 0.80; the track was dropped and the person found again 21 minutes later.
+\item \textbf{Walking.} Scores are \numfitwalkfactor{} of the standing law; our factor of \numgwalk{} was too low, which costs looks.
+\end{itemize}
+\end{columns}
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------ 12
+\begin{frame}{Video: one search with the renderer in the loop}
+\begin{center}
+\includegraphics[width=0.68\linewidth]{figures/screen.jpg}
+\end{center}
+\vspace{-2mm}
+\figcap{Left: map, path flown, tracks and probabilities. Top right: the rendered wide frame with the detector's boxes. Bottom right: each zoom look beside the reference photo, with range, angle off the face, the separation the law expects and the score the network gave.}
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------ 13
+\begin{frame}{Conclusions}
+\begin{itemize}\setlength{\itemsep}{0.5em}
+\item Two pretrained networks can be modelled as sensors whose measurements depend, term by term, on the robot's position, orientation and velocity, on wind, light and visibility, and on the person's heading and speed. The face law holds against the renders; the detection law only in part.
+\item The model gives the C-target in closed form, a cone in front of a moving face, and bounds on the looks and the time a search needs.
+\item An information roadmap that maximises nats per second names the person sooner and more often than the two baselines, and it alone can say ``not on the island''.
+\item With the renderer and the networks in the loop it gives the right answer in \numloopright{} of \numloopruns{} searches.
+\end{itemize}
+
+\textbf{Shortcomings.} The belief is too sure of ``not on the island'' when people stay hidden, and it forgets whom it has examined, which stops it scaling past about 30 people. The walking factor has no explanation. Exposure and shake are assumed, not measured. The faces are synthetic.
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------ 14
+\begin{frame}{References}
+\footnotesize\setlength{\parskip}{0.7em}
+S.~Ferrari and T.~A.~Wettergren, \emph{Information-Driven Planning and Control}, MIT Press, 2021.
+
+C.~Cai and S.~Ferrari, ``Information-driven sensor path planning by approximate cell decomposition,'' \emph{IEEE Trans.\ Syst., Man, Cybern.\ B}, 2009.
+
+G.~Zhang, S.~Ferrari and M.~Qian, ``An information roadmap method for robotic sensor path planning,'' \emph{J.\ Intell.\ Robot.\ Syst.}, 2009.
+
+Z.~Ge \emph{et al.}, ``YOLOX: Exceeding YOLO series in 2021,'' arXiv:2107.08430, 2021.
+
+J.~Deng \emph{et al.}, ``ArcFace: Additive angular margin loss for deep face recognition,'' \emph{CVPR}, 2019.
+
+D.~M.~Green and J.~A.~Swets, \emph{Signal Detection Theory and Psychophysics}, Wiley, 1966.
+
+OpenStreetMap contributors; NOAA, 2017 NYC topobathymetric lidar; Epic Games, Unreal Engine 5.8 and MetaHuman.
+\end{frame}
+
+\end{document}
