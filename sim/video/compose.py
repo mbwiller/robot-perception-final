@@ -29,6 +29,7 @@ import json
 import math
 import multiprocessing as mp
 import pathlib
+import shutil
 import subprocess
 import sys
 import time
@@ -43,7 +44,7 @@ sys.path.insert(0, str(SIM / "exchange"))
 sys.path.insert(0, str(SIM / "model"))
 
 W_, H_, FPS = 1920, 1080, 30
-FFMPEG = "/opt/homebrew/bin/ffmpeg"
+FFMPEG = "/opt/homebrew/bin/ffmpeg" if pathlib.Path("/opt/homebrew/bin/ffmpeg").exists() else (shutil.which("ffmpeg") or "ffmpeg")
 FP_RANGE = 200.0                   # the footprint is drawn out to this ground distance [m]
 WIDE_PX = (2028, 1520, 70.49)      # as campaigns/common.py WIDE: width, height [px], horizontal field of view [deg]
 
